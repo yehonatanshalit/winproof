@@ -1,7 +1,8 @@
 import { containsNode, isArgv1, isImportMetaUrl, propertyName, staticString } from "../utils/ast.js";
-import { useBuiltin } from "../utils/imports.js";
+import { addImports, isNameTaken } from "../utils/imports.js";
 
 const COMPARISONS = new Set(["===", "==", "!==", "!="]);
+const HELPER_NAMES = ["isMainModule", "isEntryModule", "isMainScript"];
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -16,9 +17,9 @@ export default {
     schema: [],
     messages: {
       handBuilt:
-        "This main-module check is never true on Windows (and for paths with spaces or '#'): `file://` + a path is not a file URL. Compare with pathToFileURL(process.argv[1]).href, or use import.meta.main on Node 24.2+.",
+        "This main-module check is never true on Windows, nor when the path has a space or goes through a symlink (npm bin links, macOS /tmp): `file://` + a path is not the module URL. Compare with pathToFileURL(realpathSync(process.argv[1])).href, or use import.meta.main on Node 22.18+ and 24.2+.",
       substring:
-        "import.meta.url is a URL and process.argv[1] is a path; on Windows they never match. Compare with pathToFileURL(process.argv[1]).href, or use import.meta.main on Node 24.2+.",
+        "import.meta.url is a URL and process.argv[1] is a path; on Windows they never match. Compare with pathToFileURL(realpathSync(process.argv[1])).href, or use import.meta.main on Node 22.18+ and 24.2+.",
     },
   },
   create(context) {
@@ -55,14 +56,46 @@ export default {
       return parts.length === 2 && /^file:\/\/\/?$/.test(staticString(parts[0]) ?? "") && isArgv1(parts[1]);
     }
 
-    function fixTo(operator, urlNode, replaceNode) {
+    /** A helper this rule added earlier in the file, found by its body. */
+    function existingHelper() {
+      for (const node of sourceCode.ast.body) {
+        if (node.type !== "FunctionDeclaration" || !node.id) continue;
+        const text = sourceCode.getText(node);
+        if (text.includes("realpathSync(process.argv[1])") && text.includes("import.meta.url")) return node.id.name;
+      }
+      return null;
+    }
+
+    function fixTo(negate, replaceNode) {
       return (fixer) => {
-        const builtin = useBuiltin(context, fixer, "url", "pathToFileURL");
-        if (!builtin) return null;
-        const url = sourceCode.getText(urlNode);
-        let text = `${url} ${operator} ${builtin.local}(process.argv[1] ?? "").href`;
-        if (replaceNode.type !== "BinaryExpression" && !comparisonFitsIn(replaceNode)) text = `(${text})`;
-        return [...builtin.fixes, fixer.replaceText(replaceNode, text)];
+        let name = existingHelper();
+        let plan;
+        if (name) {
+          plan = { fixes: [] };
+        } else {
+          name = HELPER_NAMES.find((n) => !isNameTaken(sourceCode, sourceCode.ast, n));
+          if (!name) return null;
+          const needs = [
+            { module: "fs", name: "realpathSync" },
+            { module: "url", name: "pathToFileURL" },
+          ];
+          // Plan twice: once to learn the local names, once with the helper that uses them.
+          const probe = addImports(context, fixer, needs);
+          if (!probe) return null;
+          const helper = [
+            "// True when Node was started with this file, also on Windows and through symlinks.",
+            `function ${name}() {`,
+            "  try {",
+            `    return import.meta.url === ${probe.locals.get("pathToFileURL")}(${probe.locals.get("realpathSync")}(process.argv[1])).href;`,
+            "  } catch {",
+            "    return false;",
+            "  }",
+            "}",
+          ].join("\n");
+          plan = addImports(context, fixer, needs, { append: helper });
+          if (!plan) return null;
+        }
+        return [...plan.fixes, fixer.replaceText(replaceNode, `${negate ? "!" : ""}${name}()`)];
       };
     }
 
@@ -78,7 +111,7 @@ export default {
         context.report({
           node,
           messageId: "handBuilt",
-          fix: isSimpleForm(other) ? fixTo(node.operator, urlSide, node) : null,
+          fix: isSimpleForm(other) ? fixTo(node.operator.startsWith("!"), node) : null,
         });
       },
       CallExpression(node) {
@@ -92,33 +125,12 @@ export default {
         context.report({
           node,
           messageId: "substring",
-          fix: isArgv1(arg) && node.arguments.length === 1 ? fixTo("===", callee.object, node) : null,
+          fix: isArgv1(arg) && node.arguments.length === 1 ? fixTo(false, node) : null,
         });
       },
     };
   },
 };
-
-/** True if a call in this position can become an `a === b` comparison without parentheses. */
-function comparisonFitsIn(node) {
-  const parent = node.parent;
-  switch (parent?.type) {
-    case "IfStatement":
-    case "WhileStatement":
-    case "DoWhileStatement":
-    case "ConditionalExpression":
-      return parent.test === node;
-    case "VariableDeclarator":
-      return parent.init === node;
-    case "ReturnStatement":
-    case "ExpressionStatement":
-      return true;
-    case "LogicalExpression":
-      return true;
-    default:
-      return false;
-  }
-}
 
 /** "a" + b + "c" → [a, b, c] */
 function flattenConcat(node) {

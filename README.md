@@ -12,9 +12,9 @@ $ npx winproof
 
 guard.mjs
   1:5  no-file-url-main-guard (fixable)
-    This main-module check is never true on Windows (and for paths with spaces or '#'): `file://` + a
-    path is not a file URL. Compare with pathToFileURL(process.argv[1]).href, or use import.meta.main
-    on Node 24.2+.
+    This main-module check is never true on Windows, nor when the path has a space or goes through a
+    symlink (npm bin links, macOS /tmp): `file://` + a path is not the module URL. Compare with
+    pathToFileURL(realpathSync(process.argv[1])).href, or use import.meta.main on Node 22.18+ and 24.2+.
 
 spawn.mjs
   2:1  no-spawn-shim-without-shell
@@ -38,17 +38,28 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
 On Windows `process.argv[1]` is `C:\proj\cli.js` and `import.meta.url` is
 `file:///C:/proj/cli.js`, so this is never true and `main()` never runs. The
-program exits 0 with no output. It also fails on macOS and Linux when the path
-contains a space or `#`. GitHub code search returns about 118,000 files with this
-exact line, many of them MCP servers that people start from Claude Desktop or
-other clients on Windows.
+program exits 0 with no output. On macOS and Linux it also fails when the path
+contains a space or `#`, or when the file is started through a symlink, such as
+an npm bin link. GitHub code search returns about 118,000 files with this exact
+line, many of them MCP servers that people start from Claude Desktop and other
+clients on Windows.
 
 `winproof --fix` rewrites it to:
 
 ```js
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// True when Node was started with this file, also on Windows and through symlinks.
+function isMainModule() {
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   main();
 }
 ```

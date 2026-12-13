@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -45,14 +45,21 @@ describe("winproof CLI", () => {
     assert.match(r.stdout, /Fixed 3 files/);
     const left = new Set(JSON.parse(run([".", "--json"], dir).stdout).map((f) => f.rule));
     assert.deepEqual([...left], ["no-spawn-shim-without-shell"]);
-    assert.match(
-      readFileSync(path.join(dir, "guard.mjs"), "utf8"),
-      /pathToFileURL\(process\.argv\[1\] \?\? ""\)\.href/,
-    );
+    assert.match(readFileSync(path.join(dir, "guard.mjs"), "utf8"), /if \(isMainModule\(\)\)/);
     const out = execFileSync(process.execPath, [path.join(dir, "guard.mjs")], { encoding: "utf8" });
     assert.match(out, /GUARD-RAN/);
     const devnull = execFileSync(process.execPath, [path.join(dir, "devnull.mjs")], { encoding: "utf8" });
     assert.match(devnull, /devnull ok/);
+
+    // Started through a symlink, as npm bin links are: the fixed check still holds.
+    const link = path.join(dir, "linked-guard.mjs");
+    try {
+      symlinkSync(path.join(dir, "guard.mjs"), link, "file");
+    } catch (error) {
+      if (error.code === "EPERM") return; // Windows without the right to create symlinks
+      throw error;
+    }
+    assert.match(execFileSync(process.execPath, [link], { encoding: "utf8" }), /GUARD-RAN/);
   });
 
   it("prints its version", () => {
