@@ -1,0 +1,43 @@
+import rule from "../src/rules/no-dev-null.js";
+import { cjs, esm } from "./helpers.js";
+
+const imp = 'import { devNull } from "node:os";\n';
+
+esm.run("no-dev-null", rule, {
+  valid: [
+    "import { devNull } from 'node:os'; fs.writeFileSync(devNull, 'x');",
+    "if (file === '/dev/null') skip();",
+    "const out = process.platform === 'win32' ? 'NUL' : '/dev/null';",
+    "if (process.platform !== 'win32') { fs.openSync('/dev/null', 'w'); }",
+    "const map = { '/dev/null': 1 };",
+    "import { exec } from 'node:child_process';\nexec('git status', { stdio: 'ignore' });",
+    // Not a shell runner we know.
+    "run('git status > /dev/null');",
+  ],
+  invalid: [
+    {
+      code: "fs.openSync('/dev/null', 'w');",
+      filename: "file.mjs",
+      output: `${imp}fs.openSync(devNull, 'w');`,
+      errors: [{ messageId: "path" }],
+    },
+    {
+      code: "import os from 'node:os';\nconst sink = '/dev/null';",
+      output: "import os from 'node:os';\nconst sink = os.devNull;",
+      errors: [{ messageId: "path" }],
+    },
+    {
+      code: "import { execSync } from 'node:child_process';\nexecSync('git fetch 2>/dev/null');",
+      errors: [{ messageId: "redirect" }],
+    },
+    {
+      code: "import { exec } from 'child_process';\nexec(`which ${bin} > /dev/null`);",
+      errors: [{ messageId: "redirect" }],
+    },
+  ],
+});
+
+cjs.run("no-dev-null (CommonJS: report only)", rule, {
+  valid: [],
+  invalid: [{ code: "fs.openSync('/dev/null', 'w');", output: null, errors: [{ messageId: "path" }] }],
+});

@@ -1,0 +1,51 @@
+{
+  "name": "winproof",
+  "version": "0.1.0",
+  "description": "Find and fix Node.js code that silently breaks on Windows. ESLint plugin and zero-config CLI.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "winproof": "./bin/winproof.js"
+  },
+  "files": [
+    "src",
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint ."
+  },
+  "keywords": [
+    "eslint",
+    "eslintplugin",
+    "eslint-plugin",
+    "windows",
+    "cross-platform",
+    "portability",
+    "nodejs",
+    "mcp"
+  ],
+  "author": "yehonatanshalit",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yehonatanshalit/winproof.git"
+  },
+  "bugs": "https://github.com/yehonatanshalit/winproof/issues",
+  "homepage": "https://github.com/yehonatanshalit/winproof#readme",
+  "dependencies": {
+    "@typescript-eslint/parser": "^8.75.0",
+    "eslint": "^10.17.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2"
+  }
+}
