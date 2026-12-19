@@ -8,7 +8,7 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "winproof": "./bin/winproof.js"
+    "winproof": "bin/winproof.js"
   },
   "files": [
     "src",
