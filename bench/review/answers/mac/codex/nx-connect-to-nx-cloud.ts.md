@@ -1,0 +1,3 @@
+- Line 302: `readNxJson(tree)` ignores `schema.directory`, so a nested workspace’s `neverConnectToCloud: true` can be bypassed because the check reads the root configuration.
+- Line 54: Git runs in the process’s current directory rather than the target workspace directory, so invoking this from elsewhere can report another workspace’s initialization date or silently substitute today’s date.
+- Line 43: When `directory` is omitted, the root `package.json` is never read, so the cloud workspace is named `my-workspace` instead of using the package name.

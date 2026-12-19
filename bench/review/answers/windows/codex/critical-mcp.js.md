@@ -1,0 +1,4 @@
+- Line 92: Manually constructing a `file://` URL prevents direct startup on Windows and paths containing spaces, `#`, or other URL-encoded characters. Compare against `pathToFileURL(process.argv[1]).href`, guarding missing arguments.
+- Line 68: The response never includes the extracted CSS, despite promising it; callers using `inline: false` cannot retrieve the tool’s primary output.
+- Line 66: Failures from `critical()` escape as protocol errors instead of tool results with `isError: true`, preventing normal MCP tool-error handling.
+- Line 83: The catch-all reports every SDK import failure as a missing dependency, masking broken installations, incompatible versions, and errors during module initialization.

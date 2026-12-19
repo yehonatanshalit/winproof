@@ -38,6 +38,8 @@ export default {
         // Comparing against it, or using it as a key, is harmless.
         if (parent.type === "BinaryExpression" || parent.type === "SwitchCase") return;
         if (parent.type === "Property" && parent.key === node) return;
+        // An argument for another program: git, for one, understands /dev/null on Windows too.
+        if (parent.type === "ArrayExpression") return;
         if (parent.type === "ImportDeclaration" || parent.type === "ExportNamedDeclaration") return;
         if (parent.type === "TSLiteralType") return;
         if (isInsidePlatformCheck(node, context.sourceCode)) return;

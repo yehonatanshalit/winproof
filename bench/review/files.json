@@ -1,0 +1,80 @@
+[
+  {
+    "name": "payload-info.ts",
+    "repo": "payloadcms/payload",
+    "commit": "1a180a82a6830d26f3bbac76b665bb1dc80cf173",
+    "path": "packages/payload/src/cli/commands/info.ts"
+  },
+  {
+    "name": "nx-connect-to-nx-cloud.ts",
+    "repo": "nrwl/nx",
+    "commit": "411314f6fd315d4bc9c9422113e5f9ef0c7e345c",
+    "path": "packages/nx/src/nx-cloud/generators/connect-to-nx-cloud/connect-to-nx-cloud.ts"
+  },
+  {
+    "name": "taskmaster-claude-executor.ts",
+    "repo": "eyaltoledano/claude-task-master",
+    "commit": "c0c98d367c55296bfe69e65680625b6db437af02",
+    "path": "packages/tm-core/src/modules/execution/executors/claude-executor.ts"
+  },
+  {
+    "name": "taskmaster-install.ts",
+    "repo": "eyaltoledano/claude-task-master",
+    "commit": "c0c98d367c55296bfe69e65680625b6db437af02",
+    "path": "apps/cli/src/utils/auto-update/install.ts"
+  },
+  {
+    "name": "hyperframes-local-run.mjs",
+    "repo": "heygen-com/hyperframes",
+    "commit": "3abdb86e76322033664d3018712661d8f3cf86b9",
+    "path": "packages/cli/src/media-use/lib/local-run.mjs"
+  },
+  {
+    "name": "hyperframes-plan-regression-shards.mjs",
+    "repo": "heygen-com/hyperframes",
+    "commit": "3abdb86e76322033664d3018712661d8f3cf86b9",
+    "path": "packages/producer/scripts/plan-regression-shards.mjs"
+  },
+  {
+    "name": "continue-embeddings-provider.ts",
+    "repo": "continuedev/continue",
+    "commit": "5522c6f44ca0ac3528b37244818fbfa39b5af470",
+    "path": "core/llm/llms/TransformersJsEmbeddingsProvider.ts"
+  },
+  {
+    "name": "playwright-promote-npm-packages.js",
+    "repo": "microsoft/playwright",
+    "commit": "4050c11487534262af016031d5eef0c0b34d47e1",
+    "path": "utils/promote_npm_packages.js"
+  },
+  {
+    "name": "claude-code-router-astro.config.mjs",
+    "repo": "musistudio/claude-code-router",
+    "commit": "6b6ca0cbc47398fb95d55cf01cc5734d45da1130",
+    "path": "docs/astro.config.mjs"
+  },
+  {
+    "name": "langchain-structured-output.ts",
+    "repo": "langchain-ai/langchainjs",
+    "commit": "a0e1669cada3558eb9946d11ddc05eca07252a1a",
+    "path": "examples/src/createAgent/structuredOutput.ts"
+  },
+  {
+    "name": "aws-device-farm-index.js",
+    "repo": "aws-actions/aws-devicefarm-mobile-device-testing",
+    "commit": "d495f9e2f71d18af382ce5153dfc19508363d75a",
+    "path": "index.js"
+  },
+  {
+    "name": "critical-mcp.js",
+    "repo": "addyosmani/critical",
+    "commit": "19bc7e0b2902bf4806ba866e67b28b4149740e3e",
+    "path": "src/mcp.js"
+  },
+  {
+    "name": "nodeico.js",
+    "repo": "rvagg/nodei.co",
+    "commit": "04517927ba1dd4cd1218c68885a4ba0c7a0074f4",
+    "path": "nodeico.js"
+  }
+]

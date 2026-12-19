@@ -1,0 +1,3 @@
+- Line 350: The fixed temporary filename lets concurrent updates overwrite or delete each other’s tarball, causing corrupted downloads or installation failures. Use a unique temporary directory per update.
+- Lines 229 and 306: A failed spawn emits `error` followed by `close`, so both handlers report failure and perform cleanup. Guard against handling completion twice.
+- Line 327: `process.env.CI` treats `"false"` and `"0"` as true, incorrectly disabling updates when CI is explicitly turned off.

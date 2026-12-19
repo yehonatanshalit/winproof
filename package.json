@@ -1,7 +1,7 @@
 {
   "name": "winproof",
-  "version": "0.1.0",
-  "description": "Find and fix Node.js code that silently breaks on Windows. ESLint plugin and zero-config CLI.",
+  "version": "0.2.0",
+  "description": "Find and fix Node.js code that silently breaks on Windows. Zero-config CLI, Claude Code plugin, GitHub Action and ESLint plugin.",
   "type": "module",
   "exports": {
     ".": "./src/index.js",
@@ -31,7 +31,10 @@
     "cross-platform",
     "portability",
     "nodejs",
-    "mcp"
+    "mcp",
+    "claude-code",
+    "ai-agents",
+    "lint"
   ],
   "author": "yehonatanshalit",
   "license": "MIT",

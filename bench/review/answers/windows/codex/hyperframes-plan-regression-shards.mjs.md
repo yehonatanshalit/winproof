@@ -1,0 +1,9 @@
+- Line 248: The entry-point comparison fails on Windows and paths containing URL-encoded characters, causing direct execution to produce no output.
+- Line 135: Using `in` includes inherited properties; fixtures named `constructor` or `toString` can pass accounting checks and then be silently excluded.
+- Line 75: Discovery checks only file existence, so invalid `meta.json` files pass planning even though the harness rejects them, leaving scheduled fixtures untested.
+- Line 76: Top-level and distributed fixtures with identical names become indistinguishable duplicate entries, preventing reliable targeting of both fixtures.
+- Line 114: Shard counts from the schedule or exported API are never validated; zero or negative counts crash packing with nonempty fixtures, and fractional counts are silently truncated.
+- Line 88: Timing values are never validated; strings cause concatenation in `bin.seconds += seconds`, while negative values corrupt balancing and duration estimates.
+- Line 202: Joining fixture names without escaping splits names containing whitespace into multiple arguments and exposes shell metacharacters when interpolated into workflow commands.
+- Line 110: Exclusion reasons are never validated, so empty or null reasons silently disable fixtures despite the requirement for an explicit reason.
+- Line 230: An empty plan produces `-Infinity` and `Infinity` for the worst and best shard durations.

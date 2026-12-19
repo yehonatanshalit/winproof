@@ -5,6 +5,7 @@ const imp = 'import { devNull } from "node:os";\n';
 
 esm.run("no-dev-null", rule, {
   valid: [
+    "execFileSync('git', ['diff', '--no-index', '/dev/null', file]);",
     "import { devNull } from 'node:os'; fs.writeFileSync(devNull, 'x');",
     "if (file === '/dev/null') skip();",
     "const out = process.platform === 'win32' ? 'NUL' : '/dev/null';",

@@ -1,0 +1,3 @@
+- Line 80: `execFileSync` cannot directly execute Windows `.cmd` shims, so installed npm, pnpm, and Yarn can incorrectly appear as `N/A`.
+- Line 36: `os.totalmem()` reports total RAM, not available memory; use `os.freemem()` for the displayed available-memory value.
+- Line 25: `os.cpus().length` counts system logical CPUs, including CPUs unavailable to the process under affinity restrictions; use `os.availableParallelism()` to report usable parallelism.

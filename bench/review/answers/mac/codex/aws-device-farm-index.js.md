@@ -1,0 +1,9 @@
+- Line 360: Artifact containment is only lexical; existing directory or file symlinks can make `fs.writeFile` overwrite files outside the artifact folder.
+- Line 462: Comparing `import.meta.url` with an unescaped filesystem path silently skips `run()` when paths contain spaces, `#`, `%`, or Unicode on macOS/Linux. Use proper [file-URL conversion](https://nodejs.org/api/url.html#urlpathtofileurlpath-options).
+- Line 308: Name-based artifact directories collide for duplicate names, sanitized names such as `a/b` and `a_b`, and case variants on typical Mac filesystems; test-local artifact IDs do not prevent overwrites across those directories.
+- Line 163: Upload lookup selects the first matching name without checking readiness; failed or processing uploads are returned for scheduling instead of selecting a successful upload or waiting. [Upload statuses](https://docs.aws.amazon.com/devicefarm/latest/APIReference/API_Upload.html)
+- Line 188: Unrecognized app extensions produce `WEB_APP`, which `CreateUpload` explicitly rejects; this branch cannot upload a web app. [AWS documentation](https://docs.aws.amazon.com/devicefarm/latest/APIReference/API_CreateUpload.html)
+- Line 353: Missing test-folder mappings silently become an `undefined` directory; the fixed test-depth ARN parsing cannot correctly name artifacts that lack that hierarchy.
+- Lines 374–375: Poll intervals are not validated; empty, nonnumeric, zero, negative, or overflowing values can become approximately 1 ms timers, causing excessive polling.
+- Line 47: Catching every `realpathSync` error treats permission errors and symlink loops as missing files, potentially selecting a different remote upload instead of reporting the local failure.
+- Line 427: The console URL requires `AWS_REGION` even when the SDK successfully obtains its region from shared configuration; such runs produce an `https://undefined.console.aws.amazon.com/...` link.

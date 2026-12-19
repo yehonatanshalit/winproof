@@ -1,0 +1,9 @@
+- Line 248: Constructing a file URL manually prevents `main()` from running when the checkout path contains spaces, `%`, `#`, or non-ASCII characters, on both Mac and Linux; compare against `fileURLToPath(import.meta.url)` instead.
+- Line 135: `in` includes inherited properties; fixtures named `constructor` or `toString` pass accounting checks and are silently treated as excluded. Use own-property checks throughout.
+- Line 58: Discovery checks only file existence; malformed `meta.json` files pass planning and can still be rejected by the harness, leaving the documented silent-skipping problem unresolved.
+- Line 72: Top-level and distributed fixtures can share a bare name; both are scheduled without detecting that the CLI identifier is ambiguous.
+- Line 202: Joining fixture names with spaces loses argument boundaries for names containing whitespace; shell consumers can also interpret metacharacters.
+- Line 86: Shard counts from the schedule or exported API are never validated; zero or negative counts crash when packing fixtures, and fractional counts are silently truncated.
+- Line 88: Timing values are never validated; strings cause concatenation in `bin.seconds += seconds`, while negative or nonnumeric values corrupt balancing and estimates.
+- Line 110: Exclusions require no actual reason; empty strings, `null`, or other invalid values silently suppress fixtures despite the stated requirement.
+- Line 230: An empty plan produces `-Infinity` and `Infinity` in pretty output, with a meaningless spread.

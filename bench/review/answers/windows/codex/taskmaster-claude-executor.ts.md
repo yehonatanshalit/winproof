@@ -1,0 +1,4 @@
+- Line 96: Concurrent `execute()` calls overwrite `currentProcess`; either child’s exit handler then clears the shared handle, leaving another running child unreachable by `stop()`.
+- Line 35: `shell: true` interpolates the configured command into shell syntax without quoting, so paths containing spaces fail and shell metacharacters can execute unintended commands.
+- Line 35: Availability detection depends on Unix `which`, so it reports Claude unavailable on Windows systems without that utility, even when Claude is installed.
+- Line 143: `stop()` sends `SIGTERM` and immediately discards the process handle without waiting for termination or checking whether signaling succeeded; a surviving process cannot subsequently be stopped through this executor.

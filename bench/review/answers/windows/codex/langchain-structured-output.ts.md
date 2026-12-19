@@ -1,0 +1,2 @@
+- Line 37: After compilation to `.js`, `/\.ts$/` does not match, so `outputPath` remains the running JavaScript file’s path; line 39 overwrites that file with PNG data.
+- Line 36: URL `.pathname` produces invalid Windows filesystem paths and leaves spaces/Unicode percent-encoded, causing writes to fail or target the wrong location. Use `fileURLToPath(import.meta.url)`. [Node.js documentation](https://nodejs.org/api/url.html#urlfileurltopathurl-options)

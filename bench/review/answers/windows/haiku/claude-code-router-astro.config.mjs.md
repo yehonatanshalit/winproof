@@ -1,0 +1,6 @@
+1. Line 15: `new URL(...).pathname` returns `/C:/Temp/...` on Windows, with a leading slash and percent-encoding. The `startsWith` check on line 24 never matches, so the plugin silently does nothing on this win32 machine. Use `fileURLToPath(new URL(...))` instead.
+2. Lines 99-100: The `@` and `@ccr/core` aliases get the same malformed `/C:/...` paths from `.pathname`, so imports from the UI and core packages will fail to resolve on Windows. Use `fileURLToPath` here too.
+3. Line 84: `new URL(page).pathname` percent-encodes non-ASCII characters, so `/bot-与-im-接力-agent/...` (line 73) is never equal to the decoded entries in `redirectPaths`. Those redirect stubs will stay in the sitemap. Apply `decodeURIComponent` to the pathname before the lookup.
+4. Line 33: `??` only falls back on `null`/`undefined`. If `ASTRO_BASE` is set to an empty string, `base` becomes `""`, which Astro may reject. Use `||` here (and on line 32 for `ASTRO_SITE`).
+5. Line 15 / line 24: The prefix check has no trailing path separator, so a sibling directory such as `ui/src/assets-old/` would also match. Append `path.sep` or `/` to `uiAssetsPath`.
+6. Line 25: Returning `${id}?url` may still be intercepted by Astro's own asset handling, which would defeat the plugin's purpose. I haven't verified this against Astro's internals, so treat it as a risk to check, not a confirmed bug.

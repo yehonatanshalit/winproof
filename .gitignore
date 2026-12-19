@@ -2,3 +2,4 @@ node_modules
 proof
 *.log
 *.tgz
+bench/review/files/

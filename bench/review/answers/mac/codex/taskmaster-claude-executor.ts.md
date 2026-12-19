@@ -1,0 +1,9 @@
+- **Line 36:** `shell: true` interpolates the configured command into shell syntax, allowing command injection and breaking executable paths containing spaces.
+- **Line 89:** Missing `--print` starts an interactive session by default, so execution can fail without a terminal in Linux CI or wait for user interaction instead of finishing. [CLI reference](https://code.claude.com/docs/en/cli-reference)
+- **Line 96:** Overlapping executions overwrite `currentProcess`; either process’s completion handler then clears the other’s handle, preventing reliable cancellation.
+- **Line 143:** `stop()` returns and discards the process handle immediately after sending `SIGTERM`, without confirming termination; the process can continue running, and subsequent calls cannot stop it.
+- **Line 143:** Signaling only the Claude PID does not reliably terminate its spawned commands on macOS/Linux, potentially leaving task subprocesses running after cancellation.
+- **Line 35:** Availability checking uses the parent’s working directory, while execution uses `projectRoot`; relative executable paths can therefore pass the check and fail execution, or vice versa.
+- **Line 35:** Depending on external `which` falsely reports Claude as unavailable on minimal Linux CI images where `which` is absent.
+- **Line 66:** `systemPrompt` is sent as ordinary user-prompt text, so it does not configure Claude’s system prompt; use the appropriate system-prompt flag. [Documentation](https://code.claude.com/docs/en/headless)
+- **Line 99:** Inherited stdout/stderr are never captured, so `ExecutionResult` loses Claude’s actual response and failure diagnostics, returning only generic messages.

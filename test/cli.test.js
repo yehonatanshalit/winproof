@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -62,9 +62,52 @@ describe("winproof CLI", () => {
     assert.match(execFileSync(process.execPath, [link], { encoding: "utf8" }), /GUARD-RAN/);
   });
 
+  it("hides problems in test code unless asked, and leaves that code alone with --fix", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    mkdirSync(path.join(dir, "test"));
+    const file = path.join(dir, "test", "home.test.mjs");
+    writeFileSync(file, "export const home = process.env.HOME;\n");
+    const hidden = run(["."], dir);
+    assert.equal(hidden.status, 0, hidden.stdout);
+    assert.match(hidden.stdout, /1 more in tests/);
+    run(["--fix"], dir);
+    assert.match(readFileSync(file, "utf8"), /process\.env\.HOME/);
+    assert.equal(run(["--tests"], dir).status, 1);
+    assert.equal(run([path.join("test", "home.test.mjs")], dir).status, 1);
+  });
+
+  it("checks the scripts in package.json and reports each file once", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    const scripts = {
+      build: "tsc",
+      clean: "rm -rf dist",
+      test: "NODE_ENV=test node --test",
+      lint: "eslint 'src/**/*.ts'",
+    };
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "x", scripts }, null, 2));
+    const [finding, ...rest] = JSON.parse(run(["--json"], dir).stdout);
+    assert.equal(rest.length, 0);
+    assert.equal(finding.rule, "no-posix-npm-script");
+    assert.equal(finding.line, 5);
+    assert.match(finding.message, /npm run clean: .*'rm'.* Also: test, lint\./);
+  });
+
   it("prints its version", () => {
     const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
     assert.equal(run(["--version"]).stdout.trim(), pkg.version);
+  });
+
+  it("checks files outside the current folder", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    writeFileSync(path.join(dir, "a.mjs"), "export const home = process.env.HOME;\n");
+    for (const target of [dir, path.join(dir, "a.mjs")]) {
+      const r = run([target]);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout, /1 problem in 1 file/);
+    }
   });
 
   it("exits 2 for a missing path", () => {

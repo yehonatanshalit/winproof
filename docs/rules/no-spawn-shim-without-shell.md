@@ -17,6 +17,18 @@ Spawning `npm.cmd` directly does not work either: since Node 18.20.2 and 20.12.2
 (the fix for CVE-2024-27980) Node refuses to run `.cmd` and `.bat` files without
 a shell and throws `EINVAL`. Reproduced on Windows 11 with Node 24.
 
+The files in `node_modules/.bin` have the same problem: `spawn("node_modules/.bin/vite")` finds a POSIX
+script there and fails with `ENOENT`.
+
+The rule also follows the command through a function in the same file:
+
+```js
+function run(command, args) {
+  return spawnSync(command, args, { stdio: "inherit" });
+}
+run("npm", ["publish"]); // reported here
+```
+
 The rule only reports calls it can trace to `child_process` (named, default,
 namespace import or `require`), with a literal command name. It stays quiet when
 the options object sets `shell`, or when the options come from a variable it cannot

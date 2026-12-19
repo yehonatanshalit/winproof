@@ -1,0 +1,37 @@
+name: winproof
+description: Find Node.js code that silently breaks on Windows, on any runner
+author: yehonatanshalit
+branding:
+  icon: check-square
+  color: blue
+inputs:
+  paths:
+    description: Files or folders to check, separated by spaces
+    default: "."
+  since:
+    description: Only report lines changed since this ref. On pull requests the default is the base branch; set it to "all" to check everything.
+    default: ""
+  version:
+    description: winproof version to run
+    default: "0.2.0"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        INPUT_PATHS: ${{ inputs.paths }}
+        INPUT_SINCE: ${{ inputs.since }}
+        INPUT_VERSION: ${{ inputs.version }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        since="$INPUT_SINCE"
+        if [ -z "$since" ] && [ -n "$BASE_SHA" ]; then
+          since="$BASE_SHA"
+          # actions/checkout fetches one commit; the base is needed to compare with.
+          git cat-file -e "$since^{commit}" 2>/dev/null || git fetch --quiet --no-tags origin "$since" || since=all
+          git merge-base "$since" HEAD >/dev/null 2>&1 || git fetch --quiet --no-tags --unshallow origin || true
+        fi
+        args=()
+        if [ -n "$since" ] && [ "$since" != "all" ]; then args+=(--since "$since"); fi
+        read -r -a paths <<< "$INPUT_PATHS"
+        npx --yes "winproof@$INPUT_VERSION" "${args[@]}" "${paths[@]}"

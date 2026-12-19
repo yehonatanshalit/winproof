@@ -1,0 +1,9 @@
+1. **Line 15:** `new URL(...).pathname` returns a percent-encoded path. On a Mac whose project folder contains a space or non-ASCII character (for example `/Users/Jane Doe/...`), `uiAssetsPath` contains `%20`, so the `startsWith` check on line 24 never matches. The plugin then does nothing silently, and the `[object Object]` images come back. Use `fileURLToPath(new URL(...))`.
+2. **Line 79:** The same encoding applies to `page`, so `pathname` is percent-encoded. The non-ASCII redirect entries on line 73 (`/bot-与-im-接力-agent/...`) never match, so those 8 redirect stubs are included in the sitemap. Decode the pathname with `decodeURIComponent` before comparing.
+3. **Lines 99–100:** The alias targets have the same `.pathname` problem. Paths with `%20` or, on Windows, the `/C:/...` form don't resolve, so `@/...` and `@ccr/core` imports can fail on those machines.
+4. **File name (no line number):** Astro auto-loads only `astro.config.mjs` (or `.ts`, `.js`, and so on). `claude-code-router-astro.config.mjs` is ignored unless you pass `--config` explicitly.
+5. **Line 24:** `startsWith(uiAssetsPath)` has no trailing separator, so a sibling directory such as `assets-old/` also matches. Compare against `uiAssetsPath + path.sep` or use `path.relative`.
+6. **Lines 32–33:** `??` only falls back when the variable is undefined. If `ASTRO_SITE` or `ASTRO_BASE` is set to an empty string, you get an empty site or base. Use `||`.
+7. **Lines 48–62 vs. 63–72:** The root list has no `/configuration/bots/` or `/configuration/fusion-models/`, but the `/en/` list does. If that's not intentional, those stubs will be indexed.
+8. **Line 15:** The `./../` relative path assumes a fixed folder depth. If the config file moves, the alias silently points at a nonexistent directory.
+9. **Line 23:** `split("?")[0]` discards any existing query on the resolved ID (such as `?inline`) before appending `?url`. This is low-impact, but it happens silently.

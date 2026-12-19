@@ -1,0 +1,5 @@
+- Line 105: The tag update is not atomic with the check on lines 95–101. Concurrent promotion runs can both pass the check, then the older run can overwrite the newer run’s tag.
+- Line 108: Pending-tag removal uses the stale snapshot from line 95. If another publish updates the pending tag meanwhile, this removes that newer publish’s pending tag.
+- Line 101: Missing publish timestamps bypass the protection against downgrades. If either version’s timestamp is absent, an older run can replace a newer tag; missing metadata does not establish publication order.
+- Line 42: npm subprocesses have no timeout. A hung command blocks indefinitely, preventing the five-hour deadline from being checked.
+- Line 84: The install uses the shared npm cache. Cached tarballs can make this check succeed even while registry downloads fail, allowing promotion before the packages are downloadable.

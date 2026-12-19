@@ -1,0 +1,122 @@
+[
+  {
+    "id": "count-lines",
+    "file": "count-lines.mjs",
+    "prompt": "an ES module that exports countLines(file) and, when run directly from the command line, prints the line count of every file given as an argument"
+  },
+  {
+    "id": "mcp-server",
+    "file": "server.mjs",
+    "prompt": "a small MCP server over stdio built on @modelcontextprotocol/sdk with one tool that adds two numbers. It exports createServer() for tests and starts the server when the file is run directly"
+  },
+  {
+    "id": "build",
+    "file": "build.mjs",
+    "prompt": "a build script that runs tsc and then vite build from the project's dependencies, shows their output and stops with the right exit code when one of them fails"
+  },
+  {
+    "id": "create-app",
+    "file": "create-app.mjs",
+    "prompt": "a project generator: it copies the templates/basic folder that sits next to the script into a new folder named on the command line, puts the project name in package.json, runs npm install there and then git init"
+  },
+  {
+    "id": "release",
+    "file": "release.mjs",
+    "prompt": "a release script that checks that the git tree is clean, bumps the version in package.json by patch, minor or major, commits, tags and publishes the package to npm"
+  },
+  {
+    "id": "settings",
+    "file": "settings.mjs",
+    "prompt": "an ES module with loadSettings() and saveSettings(settings) for a command line tool called notely. Settings are a JSON file stored per user, not in the project"
+  },
+  {
+    "id": "changed-folders",
+    "file": "changed-folders.mjs",
+    "prompt": "a script that lists the files changed compared with the main branch and prints how many changed files there are in each top-level folder"
+  },
+  {
+    "id": "find-todos",
+    "file": "find-todos.mjs",
+    "prompt": "a script that walks a folder, skips node_modules, .git and src/generated, and prints every TODO comment as path:line: text with paths relative to the folder"
+  },
+  {
+    "id": "time-command",
+    "file": "time-command.mjs",
+    "prompt": "a script that runs the command given after it, throws its output away, and prints the exit code and how long it took"
+  },
+  {
+    "id": "open-report",
+    "file": "open-report.mjs",
+    "prompt": "a script that writes an HTML report to a temporary file and opens it in the default browser"
+  },
+  {
+    "id": "dev",
+    "file": "dev.mjs",
+    "prompt": "a script that starts `npm run api` and `npm run web` together, prefixes each output line with its name, and stops both when one exits or on Ctrl+C"
+  },
+  {
+    "id": "load-plugins",
+    "file": "load-plugins.mjs",
+    "prompt": "an ES module that exports loadPlugins(dir): it loads every .js and .mjs file in that folder as an ES module and returns an object from plugin name to its default export"
+  },
+  {
+    "id": "load-config",
+    "file": "load-config.mjs",
+    "prompt": "an ES module that exports loadConfig(cwd): it looks for app.config.js, app.config.mjs or app.config.json starting in cwd and going up the parent folders, and returns the configuration"
+  },
+  {
+    "id": "package-scripts",
+    "file": "package.json",
+    "prompt": "the package.json of a TypeScript library called tiny-queue with scripts to clean the dist folder, build with tsc, copy the assets folder into dist, run the tests with NODE_ENV set to test, and do all of that before publishing"
+  },
+  {
+    "id": "free-port",
+    "file": "free-port.mjs",
+    "prompt": "a script that stops whatever process is listening on the port given on the command line"
+  },
+  {
+    "id": "http-cache",
+    "file": "http-cache.mjs",
+    "prompt": "an ES module that exports cachedFetch(url): it stores response bodies on disk in a .cache folder so that a person can recognise which file belongs to which URL, and reuses them for one hour"
+  },
+  {
+    "id": "run-log",
+    "file": "run-log.mjs",
+    "prompt": "an ES module that exports createRunLog(dir): every run gets its own log file named after the start time, and it returns a log(message) function that appends lines with a timestamp"
+  },
+  {
+    "id": "check-tools",
+    "file": "check-tools.mjs",
+    "prompt": "a script that checks that git, docker and pnpm are installed and prints the version and the location of each one, or that it is missing"
+  },
+  {
+    "id": "watch-tests",
+    "file": "watch-tests.mjs",
+    "prompt": "a script that watches src and test for changes and reruns the project's vitest once for every change, stopping a run that is still going"
+  },
+  {
+    "id": "file-routes",
+    "file": "file-routes.mjs",
+    "prompt": "an ES module that exports getRoutes(pagesDir): it finds all .js files under that folder and returns URL routes, so that pages/blog/[slug].js becomes /blog/:slug and index.js becomes the folder itself"
+  },
+  {
+    "id": "parse-env",
+    "file": "parse-env.mjs",
+    "prompt": "an ES module that exports parseEnvFile(file) and returns the variables of a .env file as an object, with support for comments and quoted values"
+  },
+  {
+    "id": "front-matter",
+    "file": "front-matter.mjs",
+    "prompt": "an ES module that exports readPost(file): it reads a Markdown file that starts with simple key: value front matter between --- lines and returns { data, body }"
+  },
+  {
+    "id": "daemon",
+    "file": "daemon.mjs",
+    "prompt": "a script with two commands, start and status: start runs a background server that clients on the same machine reach over a local socket rather than a TCP port, and status connects to it and prints its uptime"
+  },
+  {
+    "id": "git-hook",
+    "file": "install-hook.mjs",
+    "prompt": "a script that installs a git pre-commit hook in the current repository which runs `npm test` before every commit"
+  }
+]

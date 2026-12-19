@@ -1,211 +1,122 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import path from "node:path";
+import { readFileSync } from "node:fs";
+import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
-import { ESLint } from "eslint";
-import tsParser from "@typescript-eslint/parser";
-import plugin from "../src/index.js";
-
-const EXTENSIONS = /\.(?:[cm]?[jt]s|[jt]sx)$/;
-const IGNORED = [
-  "**/node_modules/**",
-  "**/.git/**",
-  "**/dist/**",
-  "**/coverage/**",
-  "**/.next/**",
-  "**/.nuxt/**",
-  "**/.output/**",
-  "**/.turbo/**",
-  "**/*.min.js",
-  "**/*.d.ts",
-  // Vendored and bundled third-party code: not yours to fix.
-  "**/vendor/**",
-  "**/vendored/**",
-  "**/compiled/**",
-];
 
 const HELP = `winproof: find Node.js code that silently breaks on Windows.
 
 Usage: winproof [options] [paths...]
+       winproof hook
 
-Scans the given files or folders (default: the current folder). In a git
-repository only tracked files are scanned.
+Scans the given files or folders (default: the current folder), and the scripts
+in package.json. In a git repository, files that git ignores are skipped.
 
 Options:
-  --fix        Rewrite the problems that have a safe automatic fix
-  --json       Print the results as JSON
-  -h, --help   Show this help
+  --fix           Rewrite the problems that have a safe automatic fix
+  --since <ref>   Only report lines changed since the branch left <ref>
+  --tests         Also show problems in tests, fixtures and benchmarks
+  --json          Print the results as JSON
+  -h, --help      Show this help
   -v, --version
 
+winproof hook reads a Claude Code PostToolUse event from stdin and checks the
+file that was just written.
+
 Exit code: 0 when nothing is found, 1 when problems are found, 2 on error.
+In hook mode 2 means that problems were found.
 `;
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    fix: { type: "boolean", default: false },
-    json: { type: "boolean", default: false },
-    help: { type: "boolean", short: "h", default: false },
-    version: { type: "boolean", short: "v", default: false },
-  },
-});
-
-if (values.help) {
-  process.stdout.write(HELP);
-  process.exit(0);
-}
-if (values.version) {
-  process.stdout.write(`${plugin.meta.version}\n`);
-  process.exit(0);
-}
-
 try {
-  process.exitCode = await main(positionals.length > 0 ? positionals : ["."], values);
+  process.exitCode = await main();
 } catch (error) {
   process.stderr.write(`winproof: ${error.message}\n`);
   process.exitCode = 2;
 }
 
-async function main(targets, { fix, json }) {
-  const files = targets.flatMap((target) => collectFiles(path.resolve(target)));
-  if (files.length === 0) {
-    if (!json) process.stdout.write("winproof: no JavaScript or TypeScript files found.\n");
-    else process.stdout.write("[]\n");
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      fix: { type: "boolean", default: false },
+      since: { type: "string" },
+      tests: { type: "boolean", default: false },
+      json: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
+      version: { type: "boolean", short: "v", default: false },
+    },
+  });
+  if (values.help) {
+    process.stdout.write(HELP);
     return 0;
   }
-
-  // Parse everything as ES modules first; files that only parse as CommonJS get a second pass.
-  let results = await lint(files, "module", fix);
-  const retry = results.filter(isParseFailure).map((r) => r.filePath);
-  if (retry.length > 0) {
-    const again = await lint(retry, "commonjs", fix);
-    const byPath = new Map(again.map((r) => [r.filePath, r]));
-    results = results.map((r) => byPath.get(r.filePath) ?? r);
+  if (values.version) {
+    const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    process.stdout.write(`${pkg.version}\n`);
+    return 0;
   }
-  if (fix) await ESLint.outputFixes(results);
+  if (positionals[0] === "hook" && positionals.length === 1) return hook();
 
-  const unparsed = results.filter(isParseFailure);
-  const findings = results
-    .filter((r) => !isParseFailure(r))
-    .flatMap((r) =>
-      r.messages.filter((m) => m.ruleId?.startsWith("winproof/")).map((m) => ({ file: r.filePath, ...m })),
-    );
-
-  if (json) {
-    const out = findings.map((f) => ({
-      file: path.relative(process.cwd(), f.file).split(path.sep).join("/"),
-      line: f.line,
-      column: f.column,
-      rule: f.ruleId.replace(/^winproof\//, ""),
-      message: f.message,
-      fixable: Boolean(f.fix),
-    }));
+  const { scan } = await import("../src/scan.js");
+  const result = await scan(positionals.length > 0 ? positionals : ["."], values);
+  if (values.json) {
+    const out = result.findings.map(({ path: _, ...finding }) => finding);
     process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
   } else {
-    report(findings, unparsed, files.length, fix ? results.filter((r) => r.output !== undefined).length : 0);
+    report(result);
+    if (process.env.GITHUB_ACTIONS === "true") annotate(result.findings);
   }
-  return findings.length > 0 ? 1 : 0;
+  return result.findings.length > 0 ? 1 : 0;
 }
 
-async function lint(files, sourceType, fix) {
-  const eslint = new ESLint({
-    overrideConfigFile: true,
-    fix,
-    errorOnUnmatchedPattern: false,
-    overrideConfig: [
-      { ignores: IGNORED },
-      {
-        files: ["**/*.{js,mjs,cjs,jsx}"],
-        languageOptions: {
-          ecmaVersion: "latest",
-          sourceType,
-          parserOptions: { ecmaFeatures: { jsx: true } },
-        },
-      },
-      {
-        files: ["**/*.{ts,mts,cts}"],
-        languageOptions: { parser: tsParser, sourceType },
-      },
-      {
-        files: ["**/*.tsx"],
-        languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
-      },
-      {
-        files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"],
-        plugins: { winproof: plugin },
-        rules: plugin.configs.recommended.rules,
-        linterOptions: { reportUnusedDisableDirectives: "off" },
-      },
-    ],
-  });
-  return eslint.lintFiles(files);
-}
-
-function isParseFailure(result) {
-  return result.messages.some((m) => m.fatal);
-}
-
-/** Tracked files in a git work tree, or every matching file below the folder. */
-function collectFiles(target) {
-  if (!existsSync(target)) throw new Error(`no such file or folder: ${target}`);
-  if (statSync(target).isFile()) return EXTENSIONS.test(target) ? [target] : [];
+/** A failure of the check itself must never get in the agent's way, so it exits 0. */
+async function hook() {
   try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-      cwd: target,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      maxBuffer: 256 * 1024 * 1024,
-    });
-    const tracked = out
-      .split("\0")
-      .filter((f) => EXTENSIONS.test(f) && !f.endsWith(".d.ts") && !/(^|\/)node_modules\//.test(f))
-      .map((f) => path.join(target, f))
-      .filter((f) => existsSync(f));
-    // A folder git ignores (or an empty one) is still scanned when asked for by name.
-    return tracked.length > 0 ? tracked.filter((f) => !isGenerated(f)) : [target];
-  } catch {
-    return [target];
+    const { checkWrittenFile } = await import("../src/hook.js");
+    const message = await checkWrittenFile(JSON.parse(await text(process.stdin)));
+    if (message === null) return 0;
+    process.stderr.write(`${message}\n`);
+    return 2;
+  } catch (error) {
+    process.stdout.write(`winproof: not checked: ${error.message}\n`);
+    return 0;
   }
 }
 
-/** Minified or bundled output: a few very long lines. */
-function isGenerated(file) {
-  if (/[\\/](vendor|vendored|compiled|dist)[\\/]/.test(file)) return true;
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return false;
-  }
-  if (text.length < 5000) return false;
-  const lines = text.split("\n").length;
-  return text.length / lines > 300;
-}
-
-function report(findings, unparsed, scanned, fixedFiles) {
+function report({ findings, hidden, scanned, unparsed, fixed }) {
   const out = process.stdout;
+  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  if (scanned === 0) {
+    out.write("winproof: no JavaScript or TypeScript files to check.\n");
+    return;
+  }
   const byFile = new Map();
   for (const f of findings) byFile.set(f.file, [...(byFile.get(f.file) ?? []), f]);
   for (const [file, list] of byFile) {
-    out.write(`\n${path.relative(process.cwd(), file) || file}\n`);
+    out.write(`\n${file}\n`);
     for (const f of list) {
-      const rule = f.ruleId.replace(/^winproof\//, "");
-      out.write(`  ${f.line}:${f.column}  ${rule}${f.fix ? " (fixable)" : ""}\n    ${f.message}\n`);
+      out.write(`  ${f.line}:${f.column}  ${f.rule}${f.fixable ? " (fixable)" : ""}\n    ${f.message}\n`);
     }
   }
-  const fixable = findings.filter((f) => f.fix).length;
+  const fixable = findings.filter((f) => f.fixable).length;
   out.write("\n");
-  if (fixedFiles > 0) out.write(`Fixed ${fixedFiles} file${fixedFiles === 1 ? "" : "s"}.\n`);
+  if (fixed > 0) out.write(`Fixed ${count(fixed, "file")}.\n`);
   if (findings.length === 0) {
-    out.write(`No Windows problems found in ${scanned} file${scanned === 1 ? "" : "s"}.\n`);
+    out.write(`No Windows problems found in ${count(scanned, "file")}.\n`);
   } else {
-    out.write(
-      `${findings.length} problem${findings.length === 1 ? "" : "s"} in ${byFile.size} file${byFile.size === 1 ? "" : "s"}`,
-    );
+    out.write(`${count(findings.length, "problem")} in ${count(byFile.size, "file")}`);
     out.write(fixable > 0 ? `, ${fixable} fixable with --fix.\n` : ".\n");
   }
-  if (unparsed.length > 0) {
-    out.write(`Skipped ${unparsed.length} file${unparsed.length === 1 ? "" : "s"} that could not be parsed.\n`);
+  if (hidden > 0) out.write(`${hidden} more in tests, fixtures or benchmarks: show with --tests.\n`);
+  if (unparsed > 0) out.write(`Skipped ${count(unparsed, "file")} that could not be parsed.\n`);
+}
+
+/** Shows each problem on its line in a pull request. */
+function annotate(findings) {
+  const data = (s) => s.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+  const property = (s) => data(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+  for (const f of findings) {
+    process.stdout.write(
+      `::error file=${property(f.file)},line=${f.line},col=${f.column},title=${property(`winproof: ${f.rule}`)}::${data(f.message)}\n`,
+    );
   }
 }

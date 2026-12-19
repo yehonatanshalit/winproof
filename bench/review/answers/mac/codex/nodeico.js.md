@@ -1,0 +1,6 @@
+- Line 17: `createWriteStream()` defaults to `'w'`, erasing existing logs on every startup—or import. Use `{ flags: 'a' }` to preserve them. [Node docs](https://nodejs.org/api/fs.html#fscreatewritestreampath-options)
+- Line 25: Paths containing spaces, `#`, `%`, or non-ASCII characters fail the entry-point comparison because `import.meta.url` is URL-encoded; the server silently never starts. [Node docs](https://nodejs.org/api/url.html#urlpathtofileurlpath-options)
+- Line 25: Launching through a symlink can also silently skip startup: Node resolves the module’s symlinks, while `process.argv[1]` can retain the symlink path. [Node docs](https://nodejs.org/api/esm.html#importmetafilename)
+- Line 17: The file stream has no error handler; an unwritable log path or disk-write failure can terminate the process with an unhandled `'error'` event.
+- Line 34: With `PORT=0`, the startup messages report port `0` instead of the actual assigned port; use the listening address returned by the callback.
+- Line 36: An IPv6 `HOST`, such as `::1`, produces an invalid URL (`http://::1:3000`); IPv6 addresses require brackets.

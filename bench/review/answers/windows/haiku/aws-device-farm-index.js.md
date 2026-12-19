@@ -1,0 +1,15 @@
+1. **Line 443-446:** If an artifact download throws at line 439, the `OUTPUTS.arn`, `status`, `result`, and `artifactFolder` outputs are never set, even though the test run finished. The failure is reported as a download error and the real test result is lost.
+2. **Lines 372-373:** `parseInt` returns `NaN` for an empty or invalid input. `setTimeout(r, NaN)` fires immediately, so the polling loops at lines 229 and 253 hit the Device Farm API in a tight loop.
+3. **Lines 224-230 and 248-254:** The upload and run polling loops have no timeout or maximum attempt count. A stuck upload or run hangs the job until the GitHub Actions job limit.
+4. **Line 351-352:** If `subFolderLookups` has no entry for an artifact's ARN (for example, run-level artifacts), `subFolder` is `undefined`. The artifact is silently written to a `./<run>/undefined` folder.
+5. **Lines 60-61 and 354:** `safePathSegment` only replaces `/` and `\`. Job, suite, or test names containing `:`, `*`, `?`, `"`, `<`, `>`, or `|` produce paths that `fs.writeFile` rejects on Windows.
+6. **Lines 47-49:** `resolveRepositoryPath` returns `null` for every error, including `EACCES` and `ELOOP`. A file that exists but is unreadable silently falls back to a Device Farm name lookup, which then reports a misleading "No Upload with name" error.
+7. **Lines 187-188:** Any unrecognized extension for an `APP` input falls back to `WEB_APP`. An `.aab` or `.zip` is uploaded with the wrong type and no error is raised.
+8. **Line 460:** `import.meta.url === \`file://${process.argv[1]}\`` never matches on Windows, because `argv[1]` uses backslashes and a drive letter. The module's direct-execution path silently does nothing there.
+9. **Lines 243-256, 405-407, 423-429:** `core.startGroup` calls are not paired with `endGroup` when an error is thrown inside the group, leaving the log output nested incorrectly.
+10. **Line 25:** `new DeviceFarmClient()` takes its region from the environment with no default. Device Farm's control plane is only available in `us-west-2`, so a missing or wrong `AWS_REGION` fails with an unclear error.
+11. **Lines 304-305 and 439:** `Promise.all` over every job, suite, and artifact issues unbounded concurrent API calls and downloads. Large runs can hit throttling and hold all artifact buffers in memory at once.
+12. **Line 187 (`ext`) and line 61:** `path.extname` returns `""` for files without an extension, which also falls through to `WEB_APP`. Separately, `safePathSegment(artifact.extension)` turns an `undefined` extension into the string `"undefined"`.
+13. **Line 33:** `isWithin(root, root)` returns `true`, so an upload path that resolves to the repository root passes the check. The later `readFile` then fails with `EISDIR`.
+14. **Lines 46 and 212:** The path is validated with `realpathSync` and then read by path in a separate call. A symlink swapped in between the two steps bypasses the check (TOCTOU).
+15. **Line 363:** `Buffer.from(response.data, "binary")` passes `"binary"` as the byte offset for an `ArrayBuffer`. It works by accident; `Buffer.from(response.data)` is the intended call.

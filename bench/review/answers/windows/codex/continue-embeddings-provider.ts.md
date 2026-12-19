@@ -1,0 +1,4 @@
+- Line 25: `new URL(import.meta.url).pathname` is not a filesystem path: Windows drive paths and percent-encoded characters are mishandled, preventing model loading. Use `fileURLToPath(import.meta.url)`.
+- Line 15: Concurrent calls can all observe `instance === null` and independently load the model, wasting substantial memory and potentially exhausting it. Cache the initialization promise.
+- Line 64: Pipeline initialization occurs before the empty-input check, so `embed([])` unnecessarily loads the model and can throw instead of returning `[]`.
+- Line 61: Every test embedding shares the same mutable `mockVector` array, including across calls. Mutating one result changes all other results and future test embeddings.

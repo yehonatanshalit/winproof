@@ -1,0 +1,2 @@
+- Line 37: When running compiled `.js`, `/\.ts$/` leaves the path unchanged, so line 39 overwrites the executing JavaScript file with PNG bytes. Replace the actual extension or use a separate output filename.
+- Line 36: URL `.pathname` preserves percent encoding, so paths containing spaces, Unicode, `#`, or `%` resolve incorrectly on both macOS and Linux, causing failed writes or writes to the wrong location. Use `fileURLToPath(import.meta.url)`. [Node.js documentation](https://nodejs.org/api/url.html#urlfileurltopathurl-options)

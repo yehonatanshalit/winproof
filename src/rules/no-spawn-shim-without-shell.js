@@ -1,4 +1,11 @@
-import { childProcessFunction, staticString } from "../utils/ast.js";
+import {
+  childProcessFunction,
+  containsNode,
+  isInsidePlatformCheck,
+  parameterCalls,
+  resolveConst,
+  staticString,
+} from "../utils/ast.js";
 
 const SPAWNERS = new Set(["spawn", "spawnSync", "execFile", "execFileSync"]);
 
@@ -25,6 +32,7 @@ export default {
     ],
     messages: {
       shim: "On Windows '{{command}}' is a .cmd shim, not an executable: {{fn}}() without a shell fails with ENOENT. Use the cross-spawn package, or pass shell: process.platform === \"win32\" and quote the arguments yourself.",
+      bin: 'On Windows the files in node_modules/.bin are .cmd shims next to a POSIX script, so {{fn}}() without a shell fails with ENOENT. Run the package\'s JavaScript entry with process.execPath, use the cross-spawn package, or pass shell: process.platform === "win32".',
       batch:
         "Node refuses to {{fn}}() a .cmd or .bat file without a shell (EINVAL since Node 18.20.2 and 20.12.2). Use the cross-spawn package, or pass shell: true and quote the arguments yourself.",
     },
@@ -38,38 +46,82 @@ export default {
       CallExpression(node) {
         const fn = childProcessFunction(node.callee, sourceCode);
         if (!fn || !SPAWNERS.has(fn)) return;
-        // process.platform === "win32" ? "npm.cmd" : "npm" is the same bug on its Windows side.
-        const candidates = commandCandidates(node.arguments[0]);
-        let command = null;
-        let isBatch = false;
-        for (const candidate of candidates) {
-          const base = candidate.split(/[\\/]/).pop().toLowerCase();
-          if (/\.(cmd|bat)$/.test(base)) {
-            command = candidate;
-            isBatch = true;
-            break;
-          }
-          if (shims.has(base)) command = candidate;
-        }
-        if (command === null) return;
-
         const options = optionsArgument(node.arguments.slice(1));
         if (options === undefined) return;
-        if (options && !lacksShell(options)) return;
 
-        context.report({ node, messageId: isBatch ? "batch" : "shim", data: { command, fn } });
+        const command = resolveConst(node.arguments[0], sourceCode);
+        const found = classify(command);
+        if (found) {
+          if (options && !lacksShell(options)) return;
+          reportUnlessHandled(node, found, fn);
+        } else if (command?.type === "Identifier") {
+          // function run(cmd, args) { spawn(cmd, args) }  ...  run("npm", ["install"])
+          checkWrapper(node, command, options, fn);
+        }
       },
     };
+
+    function reportUnlessHandled(node, found, fn) {
+      // A .cmd name is meant for Windows, so it is wrong there also inside a platform check.
+      if (found.kind !== "batch" && isInsidePlatformCheck(node, sourceCode)) return;
+      context.report({ node, messageId: found.kind, data: { command: found.command, fn } });
+    }
+
+    function checkWrapper(spawnCall, command, options, fn) {
+      const wrapper = parameterCalls(command, sourceCode);
+      if (!wrapper || isInsidePlatformCheck(spawnCall, sourceCode)) return;
+
+      // `{ stdio: "inherit", ...options }` where options is another parameter: look at each call.
+      let optionsIndex = -1;
+      if (options) {
+        const spreads = options.properties.filter((p) => p.type === "SpreadElement");
+        const rest = { properties: options.properties.filter((p) => p.type !== "SpreadElement") };
+        if (spreads.length > 1 || !lacksShell(rest)) return;
+        if (spreads.length === 1) {
+          const argument = spreads[0].argument;
+          const passed = argument.type === "Identifier" ? parameterCalls(argument, sourceCode) : null;
+          if (!passed) return;
+          optionsIndex = passed.index;
+        }
+      }
+      for (const call of wrapper.calls) {
+        if (call.arguments.some((a) => a.type === "SpreadElement")) continue;
+        const found = classify(resolveConst(call.arguments[wrapper.index], sourceCode));
+        if (!found) continue;
+        const passedOptions = optionsIndex === -1 ? null : call.arguments[optionsIndex];
+        if (passedOptions && (passedOptions.type !== "ObjectExpression" || !lacksShell(passedOptions))) continue;
+        reportUnlessHandled(call, found, fn);
+      }
+    }
+
+    /** What is wrong with running this command: `{ kind: "shim" | "batch" | "bin", command }`, or null. */
+    function classify(command) {
+      if (!command) return null;
+      // process.platform === "win32" ? "npm.cmd" : "npm" is the same bug on its Windows side.
+      const strings = [];
+      containsNode(
+        command,
+        (n) => {
+          const value = n.type === "TemplateElement" ? n.value.cooked : n.type === "Literal" ? n.value : null;
+          if (typeof value === "string") strings.push(value);
+          return false;
+        },
+        sourceCode.visitorKeys,
+      );
+      const batch = strings.find((s) => /\.(cmd|bat)$/i.test(s));
+      if (batch) return { kind: "batch", command: batch };
+      if (strings.some((s) => /(^|[\\/])\.bin([\\/]|$)/.test(s))) return { kind: "bin", command: ".bin" };
+
+      const choices = command.type === "ConditionalExpression" ? [command.consequent, command.alternate] : [command];
+      for (const choice of choices) {
+        const value = staticString(choice);
+        if (value !== null && shims.has(value.split(/[\\/]/).pop().toLowerCase()))
+          return { kind: "shim", command: value };
+      }
+      return null;
+    }
   },
 };
-
-function commandCandidates(node) {
-  if (node?.type === "ConditionalExpression") {
-    return [node.consequent, node.alternate].map(staticString).filter((v) => v !== null);
-  }
-  const value = staticString(node);
-  return value === null ? [] : [value];
-}
 
 /**
  * The options object of spawn(cmd, args?, options?, callback?): an ObjectExpression,

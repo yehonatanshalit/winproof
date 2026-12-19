@@ -1,0 +1,4 @@
+- Line 302: `readNxJson(tree)` ignores `schema.directory`, so a nested workspace’s `neverConnectToCloud` setting is bypassed and a root workspace’s setting can incorrectly block it.
+- Line 43: When `directory` is omitted, `package.json` is never read, so the workspace is named `my-workspace` instead of using the root package name.
+- Line 54: The command requires `tail`, which is unavailable in standard Windows shells; the caught failure silently replaces the actual initialization date with the current date.
+- Line 55: The Git command runs in the process’s current directory instead of the target workspace directory, producing an incorrect initialization date when connecting another workspace.

@@ -65,3 +65,43 @@ ts.run("no-spawn-shim-without-shell (TypeScript import = require)", rule, {
   valid: ["import foo = require('my-pkg/hello');\nfoo('npm');"],
   invalid: [],
 });
+
+const cp = 'import { spawn, spawnSync, execFileSync } from "node:child_process";\n';
+
+esm.run("no-spawn-shim-without-shell (wrappers and node_modules/.bin)", rule, {
+  valid: [
+    `${cp}function run(cmd, args) { spawnSync(cmd, args, { shell: process.platform === "win32" }); }\nrun("npm", []);`,
+    `${cp}function run(cmd, args) { spawnSync(cmd, args); }\nrun("git", []);`,
+    `${cp}function run(cmd, args, options) { spawnSync(cmd, args, options); }\nrun("npm", [], { shell: true });`,
+    `${cp}function run(cmd, args, options = {}) { spawnSync(cmd, args, { stdio: "inherit", ...options }); }\nrun("npm", [], { shell: true });`,
+    `${cp}function run(cmd, args, options) { spawnSync(cmd, args, { ...options, ...defaults }); }\nrun("npm", []);`,
+    `${cp}const isWindows = process.platform === "win32";\nfunction run(cmd, args) { if (isWindows) return start(cmd, args); spawnSync(cmd, args); }\nrun("npm", []);`,
+    // a method with the same name is another function
+    `${cp}function run(cmd, args) { spawnSync(cmd, args); }\nrunner.run("npm", []);`,
+  ],
+  invalid: [
+    {
+      code: `${cp}function run(cmd, args) { return spawnSync(cmd, args, { shell: false }); }\nrun("git", ["init"]);\nrun("npm", ["install"]);`,
+      errors: [{ messageId: "shim", line: 4 }],
+    },
+    {
+      code: `${cp}const run = (cmd, args, options = {}) => execFileSync(cmd, args, { encoding: "utf8", ...options });\nrun("npx", ["tsc"]);\nrun("npm", ["publish"], { stdio: "inherit" });`,
+      errors: [
+        { messageId: "shim", line: 3 },
+        { messageId: "shim", line: 4 },
+      ],
+    },
+    {
+      code: `${cp}import path from "node:path";\nconst vite = path.join(root, "node_modules", ".bin", "vite");\nspawn(vite, ["build"]);`,
+      errors: [{ messageId: "bin" }],
+    },
+    {
+      code: `${cp}import path from "node:path";\nspawn(path.join("node_modules", ".bin", isWindows ? "vite.cmd" : "vite"), []);`,
+      errors: [{ messageId: "batch" }],
+    },
+    {
+      code: `${cp}spawn(\`npm\${isWindows ? ".cmd" : ""}\`, ["run", "dev"]);`,
+      errors: [{ messageId: "batch" }],
+    },
+  ],
+});

@@ -1,0 +1,4 @@
+- Lines 15, 98–99: Using URL `.pathname` as a filesystem path breaks Windows paths and paths containing spaces or Unicode, causing failed alias resolution and asset matching. Use `fileURLToPath()` and normalize separators for Vite. [Node.js documentation](https://nodejs.org/api/url.html#urlfileurltopathurl-options).
+- Line 78: `URL.pathname` percent-encodes Chinese characters, so it never matches the literal Chinese redirect paths on line 72; those redirect pages remain in the sitemap.
+- Lines 23–25: Removing existing query parameters and replacing them with `?url` changes explicit imports such as `image.svg?raw` and drops flags such as `?no-inline`, returning incorrect content or asset behavior.
+- Line 24: `startsWith(uiAssetsPath)` lacks a directory boundary check, so sibling directories such as `assets-other` also match and have their image imports incorrectly rewritten.

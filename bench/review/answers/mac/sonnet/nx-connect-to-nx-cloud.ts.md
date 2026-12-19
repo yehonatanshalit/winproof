@@ -1,0 +1,12 @@
+1. **Lines 43-46, 48**: `package.json` is only read when `directory !== undefined`. In the normal case, where `schema.directory` is unset, the root `package.json` is never read and the workspace is always named `'my-workspace'`. Use `join(directory ?? '', 'package.json')` instead.
+2. **Line 54**: The `| tail -1` needs a POSIX shell. It works on your Mac and on Linux CI, but on Windows it fails and the catch silently falls back to today's date, even though line 55 sets `windowsHide`. Take the last line in JS instead of piping.
+3. **Line 54**: In a shallow CI clone (the default for most Linux CI), `--diff-filter=A` reports `nx.json` as added in the oldest fetched commit. That gives a wrong init date on CI that differs from your Mac.
+4. **Lines 53-56**: `execSync` runs in `process.cwd()`, not in `tree.root` or the workspace directory. If the command is run from elsewhere, or with `schema.directory` set, it reads the wrong repo or finds nothing. Pass `cwd`.
+5. **Lines 61-62**: On any failure, including empty output or an invalid date, the code returns the current time. That is a fabricated "init date" sent to the server, and it contradicts the `string | null` return type. Returning `null` would be more honest.
+6. **Lines 342, 344, 350, 352, 359, 361**: `getRootPackageName` and `getNxInitDate` are re-evaluated on each fallback path. `getNxInitDate` spawns a git process each time, so the V1 and login fallbacks can produce a different date than the first attempt. Compute them once before the `try`.
+7. **Line 47**: The empty `catch {}` hides real errors, such as a malformed `package.json`, and silently falls back to `'my-workspace'`.
+8. **Lines 348-353**: The V1 fallback runs inside the `catch` block, so a 401 or other error from V1 propagates unhandled. Only V2 gets the login path.
+9. **Lines 253-297**: `addNxCloudAccessTokenToNxJson` and `addNxCloudIdToNxJson` are near-duplicates. If `nx.json` doesn't exist (line 259 or 282), they silently do nothing. The caller still returns an ID or token as if it were saved, and `formatChangedFiles` runs for nothing.
+10. **Line 306**: `nxJson` defaults to `readNxJson(tree)` at the tree root, so with `schema.directory` set, `neverConnectToCloud` is checked against the wrong `nx.json`.
+11. **Line 304**: The function mutates the caller's `schema` object (`??=`), which is a side effect on an input.
+12. **Lines 375, 385**: The `?.` is redundant because the values are already narrowed as truthy. It's harmless noise.

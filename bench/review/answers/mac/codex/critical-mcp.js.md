@@ -1,0 +1,3 @@
+- Line 92: Comparing against a manually constructed file URL prevents startup when the path contains spaces, `#`, `%`, or other URL-encoded characters—even on macOS/Linux. Use `pathToFileURL(process.argv[1]).href`, guarding against a missing argument.
+- Line 68: The response never includes `res.css`, despite promising critical CSS. With `inline: false`, callers receive neither standalone CSS nor CSS embedded in the HTML.
+- Line 83: The catch-all replaces every SDK import failure with “install the dependency,” hiding incompatible versions, missing transitive dependencies, and initialization errors. Preserve the original error and only report the SDK as missing when that is the actual cause.

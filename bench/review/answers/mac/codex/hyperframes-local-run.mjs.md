@@ -1,0 +1,3 @@
+- Line 30: Variables are interpolated directly into a shell command, allowing shell injection through input text or paths. Spaces and quotes can also corrupt arguments; use an executable and argument array without a shell.
+- Line 26: Piped stdout and stderr retain Node’s default `maxBuffer` limit. A verbose model process can exceed it and be terminated, causing a working installation to be reported as needing installation.
+- Line 30: Missing variables silently become empty strings, allowing execution with missing inputs or output paths. Validate required placeholders before running the command.

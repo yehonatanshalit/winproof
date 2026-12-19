@@ -1,0 +1,11 @@
+Here are the bugs, most important first. I reviewed this by reading it and didn't run a build.
+
+1. **Line 83** (pathname from line 78): `new URL(page).pathname` is percent-encoded, but the Set holds the raw Chinese path from line 72 (`/bot-与-im-接力-agent/...`). `has()` never matches, so those 8 redirect stubs stay in the sitemap. Fix this with `decodeURI(pathname)` before the lookup.
+2. **Lines 14, 98, 99**: `new URL(...).pathname` is not a safe filesystem path. It percent-encodes spaces and non-ASCII characters (`%20`) and gives `/C:/...` on Windows. It works on your Mac and on Linux CI only while the checkout path is plain ASCII. Use `fileURLToPath(new URL(...))` instead.
+3. **Line 24**: the plugin always returns `${id}?url`, discarding any query the importer asked for. `?raw`, `?inline`, `?react` and similar on UI-package images get silently overridden. It also returns `?url` for ids that already end in `?url`. Skip the rewrite when the original `source` or `resolved.id` already has a query.
+4. **Line 23**: `startsWith(uiAssetsPath)` has no trailing separator, so a sibling like `.../src/assets-legacy/x.png` also matches. Append `/`, or use `path.relative`.
+5. **Line 23**: the check compares the resolved id against a non-realpath'd `uiAssetsPath`. If `packages/ui` is reached through a symlink (for example a pnpm or workspace link), Vite resolves to the real path and the match silently fails. Images then fall back to Astro's `{ src }` object, which is the `[object Object]` problem the plugin exists to prevent. Apply `fs.realpathSync` to `uiAssetsPath`.
+6. **Lines 31–32**: `??` only catches unset variables, not empty ones. If CI exports `ASTRO_SITE=` or `ASTRO_BASE=` as an empty string, `site` becomes `""`, which breaks sitemap generation. `base` becomes `""` and is only handled later by the `basePath` fallback. Use `||` instead.
+7. **Line 20**: the plugin calls `this.resolve` for every import in the project, not only images. This adds avoidable build overhead. Check the `source` extension first and only call `this.resolve` for image imports.
+
+I didn't find any Mac-vs-Linux case-sensitivity problem in this file. Imports like `@/assets/x.png` could still break on Linux CI if the on-disk casing differs from the import, and that would only show up in the UI package.

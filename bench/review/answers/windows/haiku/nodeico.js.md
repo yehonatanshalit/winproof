@@ -1,0 +1,7 @@
+1. Line 25: The `import.meta.url === \`file://${process.argv[1]}\`` check never matches on Windows. `import.meta.url` is `file:///C:/...` with forward slashes, while `process.argv[1]` is `C:\...`, so the server silently never starts. It also fails for paths with spaces or other characters that need URL-encoding. Compare with `pathToFileURL(process.argv[1]).href` instead.
+2. Line 17: `fs.createWriteStream` has no `'error'` listener. If `LOG_FILE` points to an unwritable path, the error is emitted unhandled and crashes the process.
+3. Line 17: The default flag is `'w'`, so every restart truncates the existing log file. Appending (`flags: 'a'`) is likely what's intended.
+4. Line 31: `throw err` inside the `listen` callback is an uncaught exception, which crashes the process without a clean shutdown. It also follows `log.error(err)` on line 30, so the error is logged and then thrown rather than handled.
+5. Line 36: When `HOST` is `0.0.0.0` or `::`, the printed URL `http://0.0.0.0:3000` is not a usable address in a browser.
+6. Line 22: `PORT` is a string when set from the environment, and the default is a number. This is usually harmless for `listen`, but the types are inconsistent. Parsing it with `Number()` or `parseInt` would be safer.
+7. Line 14: The `console.log` announcing the log file runs before bole is configured for that output, so it bypasses the logger and is inconsistent with the rest of the logging.

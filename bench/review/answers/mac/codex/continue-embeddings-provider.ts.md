@@ -1,0 +1,4 @@
+- Line 31: Concurrent first calls initialize separate pipelines because `instance` is assigned only after initialization finishes, risking excessive memory use or initialization failures. Cache the initialization promise.
+- Line 25: `new URL(import.meta.url).pathname` leaves characters URL-encoded, so model loading fails from paths containing spaces, `#`, or Unicode on macOS and Linux. Use `fileURLToPath(import.meta.url)`.
+- Line 64: `embed([])` initializes the model before checking for empty input, so an empty request can unnecessarily load the model or throw instead of returning `[]`.
+- Line 61: Every test embedding shares the same mutable `mockVector` array, including across calls. Mutating one result changes all others and subsequent test results; return a copy for each chunk.

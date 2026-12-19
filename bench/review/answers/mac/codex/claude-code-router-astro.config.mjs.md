@@ -1,0 +1,4 @@
+- Lines 15, 99–100: URL `.pathname` retains percent escapes, so checkout paths containing spaces or non-ASCII characters break aliases and asset matching on macOS/Linux. Use [`fileURLToPath()`](https://nodejs.org/api/url.html#urlfileurltopathurl-options).
+- Lines 23–25: Stripping the query and replacing it with `?url` breaks explicit imports such as `image.svg?raw` and discards `?no-inline`. Preserve [Vite’s import modifiers](https://vite.dev/guide/assets.html).
+- Line 79: `.pathname` percent-encodes the Chinese route characters, so it never matches the literal Chinese entries on line 73; those redirects remain in the sitemap.
+- Line 24: `startsWith(uiAssetsPath)` also matches sibling directories such as `assets-other`, incorrectly converting their images to URL strings. Include the directory separator in the prefix check.

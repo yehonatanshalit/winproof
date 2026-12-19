@@ -13,6 +13,9 @@ esm.run("no-process-env-home", rule, {
     "if (process.env.HOME === '/root') warn();",
     "const home = process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME;",
     "const x = process.env.HOMEPATH;",
+    "const home = process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || os.homedir();",
+    "const homes = [process.env.HOME, process.env.USERPROFILE].filter(Boolean);",
+    "function home() { const env = process.env.HOME; if (env) return env; return os.homedir(); }",
   ],
   invalid: [
     {

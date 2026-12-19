@@ -1,0 +1,24 @@
+{
+  "name": "tiny-queue",
+  "version": "1.0.0",
+  "description": "A small queue library written in TypeScript",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "clean": "rm -rf dist",
+    "copy:assets": "mkdir -p dist && cp -R assets dist/",
+    "build": "npm run clean && tsc --outDir dist --declaration && npm run copy:assets",
+    "test": "NODE_ENV=test node --test",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.2"
+  }
+}

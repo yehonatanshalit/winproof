@@ -1,0 +1,7 @@
+1. L36 (printed at L67): `os.totalmem()` reports total RAM, but the output labels it "Available memory." Use `os.freemem()` if you mean available memory, or change the label.
+2. L80: `execFileSync` without `shell: true` can't launch `npm`, `pnpm`, or `yarn` on Windows, where they are `.cmd` shims. The ENOENT is caught at L81 and reported as `N/A`. This doesn't affect your Mac or Linux CI, but the environment here reports win32.
+3. L25 (printed at L68): `os.cpus().length` counts host logical CPUs, not the CPUs available to a CI container with cgroup limits, so "Available CPU cores" can be overstated.
+4. L80: `execFileSync` has no `timeout`. If `yarn` or `pnpm` goes through corepack and prompts or downloads, the command can hang the CI job.
+5. L49: `localeCompare` depends on the runtime's locale and ICU data, so the sort order can differ between your Mac and the Linux CI, making the output hard to compare across environments. Use a plain `<`/`>` comparison for a deterministic order.
+6. L81: The bare `catch` turns every failure (missing binary, permission error, crash) into `'N/A'`, so a broken install looks the same as one that isn't installed. Log or return the error reason.
+7. L12: `process.cwd()` is used as the resolution root, so running the command from a subdirectory of a monorepo may resolve the wrong packages or none. Verify this against how `getDependencies` resolves paths.

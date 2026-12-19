@@ -1,0 +1,7 @@
+1. Line 25: `new URL(import.meta.url).pathname` doesn't decode percent-escapes, so a Mac path like `/Users/me/My Project/...` becomes `My%20Project` and the models directory isn't found. It also yields `/C:/...` on Windows. Use `fileURLToPath(import.meta.url)` instead.
+2. Lines 15-34: `getInstance` has a race. Concurrent calls all see `instance === null` during the `await`s and each build their own pipeline, loading the model several times. Cache the promise instead of the resolved instance.
+3. Lines 11 and 33: Linux is case-sensitive and macOS usually isn't. If the `models/all-MiniLM-L6-v2` directory name differs in case from `"all-MiniLM-L6-v2"`, it works on your Mac and fails in CI. I can't confirm this from the file alone, so check the actual directory name.
+4. Lines 64-72: the empty-input check runs after `getInstance()`, so an empty array still triggers a full model load and can throw if the model is missing. Move the check above line 64.
+5. Lines 43 and 89: `maxGroupSize = 1` with a 10 ms sleep after every chunk means no batching and at least 10 ms of added latency per chunk. Embedding N chunks costs N sleeps. Use a larger group size, or yield only every few batches.
+6. Line 61: every chunk gets the same `mockVector` array reference. If a caller mutates one result, all the others change.
+7. Lines 66-68: this check is dead code, because `getInstance()` either returns a pipeline or throws.

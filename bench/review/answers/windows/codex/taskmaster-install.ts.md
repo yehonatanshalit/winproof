@@ -1,0 +1,6 @@
+- Lines 146, 257: Spawning `npm` without a shell or Windows-compatible launcher fails on standard Windows installations, where npm uses `npm.cmd`; both installation paths fail.
+- Line 350: Concurrent updates to the same version share one temporary tarball, allowing downloads and cleanup to overwrite or delete another installation’s input.
+- Lines 190, 284: `close` also fires after a spawn `error`, so both handlers execute, duplicating failure messages and cleanup; resolving the promise does not prevent these side effects.
+- Lines 213–219: Filtering stderr drops error context and capitalized messages such as `Error:`; installation failures can lose their actionable diagnostics.
+- Line 194: Failed or terminated installations are displayed as `100% Complete` before the exit status is checked.
+- Line 132: When npm advances phases ahead of the time estimate, sub-progress becomes negative, freezing progress updates until the estimated phase start catches up.

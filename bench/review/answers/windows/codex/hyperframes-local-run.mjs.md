@@ -1,0 +1,5 @@
+- Line 64: Template values are interpolated into a shell command without escaping, allowing shell injection and breaking paths or text containing shell metacharacters.
+- Line 30: Missing template variables silently become empty strings, so incomplete inputs execute malformed commands instead of producing a validation error.
+- Line 22: `command -v` is unavailable in Windows’ default `cmd.exe` shell, causing installed tools to be reported as missing.
+- Line 26: Piped output uses Node’s default `maxBuffer` limit; sufficiently verbose model runs are terminated and treated as failures.
+- Line 71: If an injected executor throws `null` or `undefined`, accessing `e.message` throws again, aborting fallback to remaining tiers.

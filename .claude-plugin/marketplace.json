@@ -1,0 +1,14 @@
+{
+  "name": "winproof",
+  "owner": { "name": "yehonatanshalit", "url": "https://github.com/yehonatanshalit" },
+  "description": "Keeps the Node.js code that Claude writes working on Windows",
+  "plugins": [
+    {
+      "name": "winproof",
+      "source": "./claude-plugin",
+      "description": "Checks every JavaScript and TypeScript file Claude writes for code that breaks on Windows",
+      "category": "development",
+      "homepage": "https://github.com/yehonatanshalit/winproof"
+    }
+  ]
+}

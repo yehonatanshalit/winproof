@@ -1,0 +1,11 @@
+Bugs, most important first:
+
+1. **Line 80**: `execFileSync` has no `stdio` option, so a child's stderr leaks to the parent's stderr. A failing `pnpm` or `yarn` (for example a Corepack error) prints noise even in `--json` mode, which can corrupt output that CI parses.
+2. **Line 80**: There is no `timeout`. On a Mac with Corepack, `pnpm --version` or `yarn --version` can prompt to download a package manager or stall on the network. On CI the same call can hang the whole command.
+3. **Lines 25, 36**: In Linux containers, which is typical for CI, `os.cpus()` and `os.totalmem()` report the host's cores and RAM, not the cgroup limits. The "Available memory" and "Available CPU cores" labels on lines 67-68 are therefore misleading. On Mac they match the machine, so the output differs between your environments for the wrong reason. `os.availableParallelism()` is a better fit for the core count.
+4. **Line 49**: `localeCompare` without a fixed locale sorts by the machine's locale and ICU build. The Mac and the Linux CI (often `C`/POSIX, or Node with small-icu) can order packages differently, so the output isn't deterministic. Use `a.name < b.name` or `localeCompare(b.name, 'en')`.
+5. **Line 80**: On Windows, `npm`, `pnpm` and `yarn` are `.cmd` shims, and `execFileSync` without `shell: true` throws ENOENT. The versions then silently show as `N/A` even though the tools are installed. This doesn't affect your Mac/Linux setup, but it is a real portability bug.
+6. **Lines 81-82**: The bare `catch` hides the reason for failure. A missing binary, a Corepack failure and a timeout all look like `N/A`, which makes CI problems hard to diagnose.
+7. **Lines 44-45, 50**: `primaryDependencies` is not sorted, so `payload` and `next` appear in whatever order the resolver returns them. Their relative order can change between runs.
+8. **Line 12**: `getDependencies(process.cwd(), …)` assumes the command runs from the project root. In a monorepo subdirectory or a CI workspace with a different working directory, it resolves the wrong `package.json` or finds nothing.
+9. **Lines 57-60 vs 29-31**: The text output lists Yarn before pnpm, while the JSON object lists pnpm before yarn. This is minor, but the inconsistency can trip up anything comparing the two outputs.

@@ -1,0 +1,9 @@
+- L22: `command -v` is a POSIX shell builtin. On this win32 machine, `shell: true` runs it under cmd.exe, which doesn't recognize it, so `which` throws for every tool. Every tier is demoted and the function never runs a local model.
+- L26, L64: `exec` runs the filled invoke string with `shell: true`, and `fill` inserts `vars` unescaped. Any caller-supplied value containing shell metacharacters (e.g., TTS text like `hi"; rm -rf ~ #`) executes as shell code.
+- L75: Returns success as soon as the command exits 0, without checking that `vars.out` exists. A tool that exits 0 without writing output is reported as a success, and `out` may point to nothing.
+- L30: `fill` replaces missing variables with an empty string. A missing `{out}` or `{text}` silently produces a malformed command (e.g., `--out` with no value) instead of an error.
+- L66-72: A run failure is reported as `recommend: "install"`, so a tool that is installed but failed (bad input, crash, timeout) gets told to install something it already has.
+- L59, L71: `reason` may be the raw `e.message` from `execFileSync`, which includes the full command line with filled-in user values, and the ~GB text is built from `model.sizeMB`, which yields "NaN" if `sizeMB` is missing.
+- L50: `model.invoke.split(/\s+/)[0]` takes the first token of the raw template. A quoted executable path with spaces (e.g., `"C:\Program Files\..."`) or a leading placeholder such as `{bin}` gives the wrong `bin` to `which`.
+- L22: `bin` is interpolated into the shell command without quoting or validation, so a template token containing shell metacharacters reaches the shell.
+- L1, L22, L26: Passing an args array together with `shell: true` triggers Node's DEP0190 deprecation warning on current Node versions, and the args are concatenated unescaped rather than passed as argv.

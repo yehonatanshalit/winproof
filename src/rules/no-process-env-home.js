@@ -28,7 +28,7 @@ export default {
         if (parent.type === "LogicalExpression" && parent.left === node && parent.operator !== "&&") return;
         // `process.env.HOME === x` and `"HOME" in env` style checks are not lookups of the home dir.
         if (parent.type === "BinaryExpression") return;
-        if (isInsidePlatformCheck(node, context.sourceCode)) return;
+        if (isInsidePlatformCheck(node, context.sourceCode) || hasWindowsFallback(node, context.sourceCode)) return;
         context.report({
           node,
           messageId: "home",
@@ -42,3 +42,12 @@ export default {
     };
   },
 };
+
+/** The same statement or function also reads USERPROFILE or calls homedir(), so it has a plan for Windows. */
+function hasWindowsFallback(node, sourceCode) {
+  const around = sourceCode
+    .getAncestors(node)
+    .reverse()
+    .find((n) => /Function/.test(n.type) || n.parent?.type === "Program" || n.type === "Program");
+  return /\bUSERPROFILE\b|\bhomedir\b/i.test(sourceCode.getText(around));
+}
