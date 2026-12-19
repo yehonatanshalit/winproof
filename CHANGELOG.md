@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Much faster on large projects: files in which no rule can find anything are no longer parsed, and the
+  rest is checked by several workers. The results are the same.
+- In a folder that is not a git repository, every `package.json` is checked, not only the first one, and the
+  number of checked files is right.
+
 ## 0.2.0
 
 - **Claude Code plugin**: checks each file right after Claude writes it, and has Claude fix what is found.

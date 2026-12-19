@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { scan } from "../src/scan.js";
 
 const bin = fileURLToPath(new URL("../bin/winproof.js", import.meta.url));
 const fixtures = fileURLToPath(new URL("../fixtures", import.meta.url));
@@ -108,6 +109,29 @@ describe("winproof CLI", () => {
       assert.equal(r.status, 1, r.stdout + r.stderr);
       assert.match(r.stdout, /1 problem in 1 file/);
     }
+  });
+
+  it("finds the same with several workers, and skips folders that are not yours", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    const home = "export const home = process.env.HOME;\n";
+    for (const name of ["a.mjs", "b.ts", "c.tsx", "d.cts", path.join("test", "e.ts")]) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), home);
+    }
+    writeFileSync(path.join(dir, "clean.ts"), "export const x: number = 1;\n");
+    writeFileSync(path.join(dir, "only-commonjs.js"), "with (process.env) {}\nreturn process.env.HOME;\n");
+    for (const folder of ["node_modules", "dist", path.join("a", "vendor")]) {
+      mkdirSync(path.join(dir, folder), { recursive: true });
+      writeFileSync(path.join(dir, folder, "x.mjs"), home);
+    }
+    const results = [await scan([dir], { workers: 1 }), await scan([dir], { workers: 2 })];
+    for (const { findings, hidden, scanned, unparsed } of results) {
+      const files = findings.map((f) => path.basename(f.path)).sort();
+      assert.deepEqual(files, ["a.mjs", "b.ts", "c.tsx", "d.cts", "only-commonjs.js"]);
+      assert.deepEqual({ hidden, scanned, unparsed }, { hidden: 1, scanned: 7, unparsed: 0 });
+    }
+    assert.deepEqual(results[0], results[1]);
   });
 
   it("exits 2 for a missing path", () => {

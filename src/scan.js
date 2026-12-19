@@ -1,28 +1,26 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
-import plugin from "./index.js";
+import { eslintConfig } from "./eslint-config.js";
 import { checkPackageScripts, RULE as SCRIPT_RULE, summarizeScripts } from "./package-scripts.js";
+import { mayHaveProblem } from "./relevant.js";
 
 const SOURCE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const PACKAGE_JSON = /(?:^|[\\/])package\.json$/;
-const IGNORED = [
-  "**/node_modules/**",
-  "**/.git/**",
-  "**/dist/**",
-  "**/coverage/**",
-  "**/.next/**",
-  "**/.nuxt/**",
-  "**/.output/**",
-  "**/.turbo/**",
-  "**/*.min.js",
-  "**/*.d.ts",
-  // Vendored and bundled third-party code: not yours to fix.
-  "**/vendor/**",
-  "**/vendored/**",
-  "**/compiled/**",
-];
+
+// Build output and third-party code: not yours to fix.
+const IGNORED_FOLDERS = new Set(
+  "node_modules .git dist coverage .next .nuxt .output .turbo vendor vendored compiled".split(" "),
+);
+const IGNORED_FILES = /\.min\.js$|\.d\.ts$/;
+
+// Below this much code to parse (in characters), starting workers costs more time than it saves.
+const PARALLEL_FROM = 6_000_000;
+// Each worker loads its own TypeScript parser, so more of them cost a lot of memory.
+const DEFAULT_WORKERS = Math.min(4, Math.floor(availableParallelism() / 2));
 
 // Code that only the project's own developers run. Its problems are counted, and shown with --tests.
 const TEST_CODE =
@@ -35,11 +33,11 @@ const ONE_PLATFORM = /(?:^|[\\/.-])(?:linux|macos|darwin|posix|unix)(?:[\\/]|\.[
  * Scans files and folders.
  *
  * @param {string[]} targets files or folders
- * @param {{ fix?: boolean, tests?: boolean, since?: string }} [options] `since` is a git ref: only
- *   problems on lines changed after the branch left it are returned.
+ * @param {{ fix?: boolean, tests?: boolean, since?: string, workers?: number }} [options] `since` is a git ref: only
+ *   problems on lines changed after the branch left it are returned. `workers` overrides how many are used.
  * @returns {Promise<{ findings: object[], hidden: number, scanned: number, unparsed: number, fixed: number }>}
  */
-export async function scan(targets, { fix = false, tests = false, since } = {}) {
+export async function scan(targets, { fix = false, tests = false, since, workers } = {}) {
   const roots = targets.map((target) => path.resolve(target));
   const changed = since === undefined ? null : changedLines(since, roots[0]);
 
@@ -54,19 +52,30 @@ export async function scan(targets, { fix = false, tests = false, since } = {}) 
   const isWanted = (file, line) => !changed || Boolean(changed.get(normalize(file))?.(line));
 
   let all = [...new Set(roots.flatMap(collectFiles))];
-  if (changed) all = all.filter((file) => statSync(file).isDirectory() || changed.has(normalize(file)));
-  const manifests = all.flatMap((file) => {
-    if (PACKAGE_JSON.test(file)) return [file];
-    const inside = path.join(file, "package.json");
-    return existsSync(inside) ? [inside] : [];
-  });
-  const files = all.filter((file) => !PACKAGE_JSON.test(file));
+  if (changed) all = all.filter((file) => changed.has(normalize(file)));
+  let scanned = 0;
+  let size = 0;
+  const manifests = [];
+  const files = [];
+  for (const file of all) {
+    const text = read(file);
+    if (text === null || (!roots.includes(file) && isGenerated(text))) continue;
+    scanned++;
+    if (PACKAGE_JSON.test(file)) manifests.push({ file, text });
+    else if (mayHaveProblem(text)) {
+      files.push(file);
+      size += text.length;
+    }
+  }
 
   // Parse everything as ES modules first; files that only parse as CommonJS get a second pass.
-  let results = await lint(files, "module", fix, roots);
+  workers ??= size >= PARALLEL_FROM ? DEFAULT_WORKERS : 1;
+  let results = await lint(files, { sourceType: "module", fix, roots, workers });
   const retry = results.filter(isParseFailure).map((r) => r.filePath);
   if (retry.length > 0) {
-    const again = new Map((await lint(retry, "commonjs", fix, roots)).map((r) => [r.filePath, r]));
+    const again = new Map(
+      (await lint(retry, { sourceType: "commonjs", fix, roots, workers: 1 })).map((r) => [r.filePath, r]),
+    );
     results = results.map((r) => again.get(r.filePath) ?? r);
   }
   let fixed = 0;
@@ -84,15 +93,15 @@ export async function scan(targets, { fix = false, tests = false, since } = {}) 
       found.push(finding(result.filePath, m.ruleId.replace(/^winproof\//, ""), m, Boolean(m.fix)));
     }
   }
-  for (const file of manifests) {
-    const problems = checkPackageScripts(readFileSync(file, "utf8")).filter((p) => isWanted(file, p.line));
+  for (const { file, text } of manifests) {
+    const problems = checkPackageScripts(text).filter((p) => isWanted(file, p.line));
     if (problems.length > 0) found.push(finding(file, SCRIPT_RULE, summarizeScripts(problems), false));
   }
   const findings = found.filter((f) => !isHidden(f.path));
   return {
     findings,
     hidden: found.length - findings.length,
-    scanned: all.length,
+    scanned,
     unparsed: results.filter(isParseFailure).length,
     fixed,
   };
@@ -103,51 +112,43 @@ function finding(file, rule, { line, column, message }, fixable) {
 }
 
 /** ESLint skips files outside its working directory, so files elsewhere get a run of their own. */
-async function lint(files, sourceType, fix, roots) {
+async function lint(files, { roots, ...options }) {
   const groups = new Map();
   for (const file of files) {
-    const folder = [process.cwd(), ...roots].find((dir) => isInside(dir, file)) ?? path.dirname(file);
-    const cwd = folder === file && !statSync(file).isDirectory() ? path.dirname(file) : folder;
-    groups.set(cwd, [...(groups.get(cwd) ?? []), file]);
+    const cwd = [process.cwd(), ...roots].find((dir) => dir !== file && isInside(dir, file)) ?? path.dirname(file);
+    if (!groups.has(cwd)) groups.set(cwd, []);
+    groups.get(cwd).push(file);
   }
   const results = [];
-  for (const [cwd, group] of groups) results.push(...(await lintIn(cwd, group, sourceType, fix)));
+  for (const [cwd, group] of groups) results.push(...(await lintIn(cwd, group, options)));
   return results;
 }
 
-async function lintIn(cwd, files, sourceType, fix) {
+async function lintIn(cwd, files, { sourceType, fix, workers }) {
+  if (workers > 1) {
+    // Workers load the configuration from a file, because a plugin cannot be sent to them.
+    const overrideConfigFile = fileURLToPath(new URL("./eslint-config-file.js", import.meta.url));
+    return withoutConcurrencyAdvice(() =>
+      new ESLint({ cwd, fix, overrideConfigFile, concurrency: workers }).lintFiles(files),
+    );
+  }
   // Loading the TypeScript parser takes most of the start-up time, so skip it for plain JavaScript files.
-  const needsTypeScript = files.some((file) => /\.(?:[cm]?ts|tsx)$/.test(file) || !SOURCE.test(file));
-  const tsParser = needsTypeScript ? (await import("@typescript-eslint/parser")).default : null;
-  const eslint = new ESLint({
-    cwd,
-    overrideConfigFile: true,
-    fix,
-    errorOnUnmatchedPattern: false,
-    overrideConfig: [
-      { ignores: IGNORED },
-      {
-        files: ["**/*.{js,mjs,cjs,jsx}"],
-        languageOptions: { ecmaVersion: "latest", sourceType, parserOptions: { ecmaFeatures: { jsx: true } } },
-      },
-      ...(tsParser
-        ? [
-            { files: ["**/*.{ts,mts,cts}"], languageOptions: { parser: tsParser, sourceType } },
-            {
-              files: ["**/*.tsx"],
-              languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true } } },
-            },
-          ]
-        : []),
-      {
-        files: ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}"],
-        plugins: { winproof: plugin },
-        rules: plugin.configs.recommended.rules,
-        linterOptions: { reportUnusedDisableDirectives: "off" },
-      },
-    ],
-  });
-  return eslint.lintFiles(files);
+  const typescript = files.some((file) => /\.(?:[cm]?ts|tsx)$/.test(file));
+  const overrideConfig = await eslintConfig({ sourceType, typescript });
+  return new ESLint({ cwd, fix, overrideConfigFile: true, overrideConfig }).lintFiles(files);
+}
+
+/** On a busy computer ESLint advises to change its concurrency setting, which people who run winproof don't have. */
+async function withoutConcurrencyAdvice(run) {
+  const { emitWarning } = process;
+  process.emitWarning = (warning, ...rest) => {
+    if (rest[0] !== "ESLintPoorConcurrencyWarning") emitWarning.call(process, warning, ...rest);
+  };
+  try {
+    return await run();
+  } finally {
+    process.emitWarning = emitWarning;
+  }
 }
 
 function isInside(dir, file) {
@@ -159,35 +160,58 @@ function isParseFailure(result) {
   return result.messages.some((m) => m.fatal);
 }
 
-/** Tracked files in a git work tree, or the folder itself for ESLint to walk. */
+/** Source files and package.json files in `target`: what git tracks or would track, or else every file. */
 function collectFiles(target) {
   if (!existsSync(target)) throw new Error(`no such file or folder: ${target}`);
-  if (statSync(target).isFile()) return SOURCE.test(target) || PACKAGE_JSON.test(target) ? [target] : [];
+  if (statSync(target).isFile()) return isSource(target) ? [target] : [];
+  let files = [];
   try {
-    const tracked = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], target)
-      .split("\0")
-      .filter((f) => (SOURCE.test(f) && !f.endsWith(".d.ts")) || PACKAGE_JSON.test(f))
-      .filter((f) => !/(^|\/)node_modules\//.test(f))
-      .map((f) => path.join(target, f))
-      .filter((f) => existsSync(f));
-    // A folder git ignores (or an empty one) is still scanned when asked for by name.
-    return tracked.length > 0 ? tracked.filter((f) => !isGenerated(f)) : [target];
+    files = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], target).split("\0");
   } catch {
-    return [target];
+    // not in a git work tree
+  }
+  // A folder git ignores (or an empty one) is still scanned when asked for by name.
+  if (!files.some(Boolean)) files = [...walk(target, "")];
+  return files.filter((f) => isSource(f) && !isIgnored(f)).map((f) => path.join(target, f));
+}
+
+function* walk(root, folder) {
+  for (const entry of readdirSync(path.join(root, folder), { withFileTypes: true })) {
+    const inside = folder ? `${folder}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (!IGNORED_FOLDERS.has(entry.name)) yield* walk(root, inside);
+    } else if (entry.isFile()) {
+      yield inside;
+    }
+  }
+}
+
+function isSource(file) {
+  return SOURCE.test(file) || PACKAGE_JSON.test(file);
+}
+
+function isIgnored(file) {
+  return (
+    IGNORED_FILES.test(file) ||
+    file
+      .split("/")
+      .slice(0, -1)
+      .some((folder) => IGNORED_FOLDERS.has(folder))
+  );
+}
+
+/** The text of a file, or null for one that git tracks but that is gone. */
+function read(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return null;
   }
 }
 
 /** Minified or bundled output: a few very long lines. */
-function isGenerated(file) {
-  if (/[\\/](vendor|vendored|compiled|dist)[\\/]/.test(file)) return true;
-  let text;
-  try {
-    text = readFileSync(file, "utf8");
-  } catch {
-    return false;
-  }
-  if (text.length < 5000) return false;
-  return text.length / text.split("\n").length > 300;
+function isGenerated(text) {
+  return text.length >= 5000 && text.length / text.split("\n").length > 300;
 }
 
 /** Map from file to a test for the lines added or changed since the branch left `ref`, untracked files included. */

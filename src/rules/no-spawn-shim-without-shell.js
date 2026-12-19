@@ -10,7 +10,7 @@ import {
 const SPAWNERS = new Set(["spawn", "spawnSync", "execFile", "execFileSync"]);
 
 // Installed as .cmd shims on Windows, so they are not executables there.
-const DEFAULT_SHIMS = ["npm", "npx", "pnpm", "pnpx", "yarn", "yarnpkg", "corepack"];
+export const DEFAULT_SHIMS = ["npm", "npx", "pnpm", "pnpx", "yarn", "yarnpkg", "corepack"];
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
