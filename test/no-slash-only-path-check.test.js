@@ -12,6 +12,7 @@ esm.run("no-slash-only-path-check", rule, {
     path +
       'export function f(root, p) { const r = path.relative(root, p).split(path.sep).join("/"); return r.startsWith("../"); }',
     path + 'export const f = (root, p) => path.posix.relative(root, p).startsWith("../");',
+    path + 'export const f = (p) => path.normalize(p).search("../");',
     // Not used as a path.
     path + 'export function f(name) { if (name.includes("/")) throw new Error("bad"); return name; }',
     // Knows the other separator, or is checked again.
@@ -29,6 +30,12 @@ esm.run("no-slash-only-path-check", rule, {
     'import fs from "node:fs"; export function f(text) { if (text.includes("/")) return null; return fs.existsSync(`/${text}`); }',
   ],
   invalid: [
+    {
+      // No fix: `sep` is something else inside the function.
+      code: 'import { relative, sep } from "node:path";\nexport function f(a, b, sep) { return relative(a, b).startsWith("../") ? sep : 1; }',
+      output: null,
+      errors: [{ messageId: "native" }],
+    },
     {
       code: path + 'export const isInside = (root, p) => !path.relative(root, p).startsWith("../");',
       output: path + "export const isInside = (root, p) => !path.relative(root, p).startsWith(`..${path.sep}`);",

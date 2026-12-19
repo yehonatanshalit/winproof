@@ -5,10 +5,11 @@ import { fileURLToPath } from "node:url";
 import { Linter } from "eslint";
 import spawn from "cross-spawn";
 import { eslintConfig } from "./eslint-config.js";
-import { commandHint, SHELL_MESSAGES } from "./utils/shell.js";
+import { commandHint, SHELL_MESSAGES } from "./utils/shell.cjs";
 import { isInsidePlatformCheck, propertyName } from "./utils/ast.js";
 
-const PRELOAD = new URL("./runtime/preload.js", import.meta.url).href;
+// --require and not --import: every version of Node knows it, and it does not change when the program starts.
+const PRELOAD = fileURLToPath(new URL("./runtime/preload.cjs", import.meta.url)).replaceAll("\\", "/");
 
 /**
  * Runs a command and watches what its Node processes do. `onFinding` is called while the command runs.
@@ -49,7 +50,7 @@ export async function run(command, onFinding = () => {}) {
     const env = {
       ...process.env,
       WINPROOF_LOG: log,
-      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${PRELOAD}`,
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require "${PRELOAD}"`.trim(),
     };
     const child = spawn(command[0], command.slice(1), { stdio: "inherit", env });
     const ended = new Promise((resolve, reject) => {

@@ -1,5 +1,5 @@
 import { DEFAULT_SHIMS } from "./rules/no-spawn-shim-without-shell.js";
-import { POSIX_COMMANDS } from "./utils/shell.js";
+import { POSIX_COMMANDS } from "./utils/shell.cjs";
 
 /**
  * A quick look at a file's text, to skip the slow part (parsing) when no rule can report anything in it.

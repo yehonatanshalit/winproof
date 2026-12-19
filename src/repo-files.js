@@ -1,6 +1,6 @@
 /** Finds file names in a git repository that Windows cannot have, so that cloning it there goes wrong. */
 
-import { nameProblem, printable } from "./utils/names.js";
+import { nameProblem, printable } from "./utils/names.cjs";
 
 export const NAME_RULE = "portable-file-names";
 export const LINK_RULE = "no-tracked-symlink";

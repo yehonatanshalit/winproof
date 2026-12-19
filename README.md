@@ -51,7 +51,7 @@ winproof: src/install.js:12 would fail on Windows
 ```
 
 It watches `child_process`, the names of files that are written, symbolic links, sockets, signals to process groups and
-`process.getuid()`. Every call is passed on unchanged, and the exit code is the one of your command, or 1 when the command
+`process.getuid()`. Every call is passed on with the same arguments and gives the same result, and the exit code is the one of your command, or 1 when the command
 succeeds and problems were found. Before it reports something, it reads the code at that place and stays quiet if there is already a
 `process.platform` check around it.
 
@@ -166,8 +166,7 @@ Some holes are only there on Windows, and they get past tests and reviews on oth
 | [no-slash-only-path-check](docs/rules/no-slash-only-path-check.md)       | `path.relative(root, file).startsWith("../")`                 | Automatic for this form |
 | [no-folder-prefix-check](docs/rules/no-folder-prefix-check.md)           | `path.join(root, name).startsWith(root)`, on every system     | Reported                |
 
-**This is not a security audit.** We ran the rules on 28 real vulnerabilities of this kind and they point at 6. The other 22 need an
-understanding of what the code is for. [All results](bench/security.md), also the misses.
+**This is not a security audit.** We ran the rules on 28 real vulnerabilities of this kind and they point at 6. Most of the others need an understanding of what the code is for. [All results](bench/security.md), also the misses.
 
 ## Rules
 

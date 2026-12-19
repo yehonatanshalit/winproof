@@ -1,28 +1,28 @@
 # Do the security rules find real vulnerabilities?
 
-Sometimes. 6 of 28, and most of the misses are out of reach for a tool that reads code without knowing its purpose.
+Sometimes. They point at 6 of 28, and most of the misses are out of reach for a tool that reads code without knowing its purpose.
 
 ## Method
 
 - From the npm advisories that GitHub has reviewed (8,373 on 2026-12-20), we picked 28 whose description depends on Windows or
   on the difference between `/` and `\`, and whose package contains the affected JavaScript. Picked by hand.
 - For each one we took the last vulnerable version from npm and the first fixed one, and ran the four security rules on the published code.
-- **Found** means that a rule reports the line the advisory is about, and no longer does in the fixed version, if that line is
-  still there. Reports about other lines do not count.
+- **Points at it**: a rule reports the line that the advisory is about. Reports about other lines do not count.
+- **Tells it apart**: it also stops reporting that line in the fixed version.
 - 12 were used to write the rules. The other 16 were not looked at until the rules were done.
 
 ## Results
 
-|                                                             | Found |
-| ----------------------------------------------------------- | ----- |
-| The 12 used to write the rules                              | 4     |
-| The 16 not seen before, on first run                        | 1     |
-| All 28, after one more rule was written for what was missed | 6     |
+| Vulnerabilities                                             | Points at it | Tells it apart |
+| ----------------------------------------------------------- | ------------ | -------------- |
+| The 12 used to write the rules                              | 4            | 4              |
+| The 16 not seen before, on first run                        | 1            | 0              |
+| All 28, after one more rule was written for what was missed | 6            | 5              |
 
 The second line is the honest measure of how well the rules do on code they were not made for. The last one is not, because
 `no-folder-prefix-check` was written after looking at the misses.
 
-| Advisory                                                                 | Package                        | Found by                    |
+| Advisory                                                                 | Package                        | Rule                        |
 | ------------------------------------------------------------------------ | ------------------------------ | --------------------------- |
 | [GHSA-vrhw-v2hw-jffx](https://github.com/advisories/GHSA-vrhw-v2hw-jffx) | signalk-server 2.20.2          | no-slash-only-path-check    |
 | [GHSA-c27g-q93r-2cwf](https://github.com/advisories/GHSA-c27g-q93r-2cwf) | launch-editor 2.8.2            | no-unescaped-shell-args     |

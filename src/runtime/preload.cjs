@@ -1,22 +1,23 @@
+"use strict";
 /**
  * Loaded into every Node process that `winproof run` starts, through NODE_OPTIONS. It looks at the calls
  * that work differently on Windows, writes down the ones that would fail there, and passes every call on
  * unchanged. Nothing is imported from outside Node, and an error in a check never reaches the program.
  */
-import childProcess from "node:child_process";
-import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-import net from "node:net";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import { findPosixShell } from "../utils/shell.js";
-import { characterProblem } from "../utils/names.js";
+const childProcess = require("node:child_process");
+const fs = require("node:fs");
+const { syncBuiltinESMExports } = require("node:module");
+const net = require("node:net");
+const path = require("node:path");
+const { fileURLToPath } = require("node:url");
+const { promisify } = require("node:util");
+const { findPosixShell } = require("../utils/shell.cjs");
+const { characterProblem } = require("../utils/names.cjs");
 
 const LOG = process.env.WINPROOF_LOG;
 const MAX_REPORTS = 500;
 const { appendFileSync, openSync, readSync, closeSync, statSync, realpathSync } = fs;
-const HERE = fileURLToPath(import.meta.url);
+const HERE = __filename;
 const seen = new Set();
 
 if (LOG) {
@@ -66,9 +67,14 @@ function report(kind, fn, data, blame) {
 
 function findPlace(blame) {
   const { stackTraceLimit } = Error;
-  Error.stackTraceLimit = 40;
-  const stack = String(new Error().stack);
-  Error.stackTraceLimit = stackTraceLimit;
+  let stack;
+  try {
+    Error.stackTraceLimit = 40;
+    stack = String(new Error().stack);
+  } finally {
+    // The formatter of the program can throw.
+    Error.stackTraceLimit = stackTraceLimit;
+  }
   for (const line of stack.split("\n").slice(1)) {
     const found = /(?:\(|at (?:async )?)((?:file:\/\/|\/|[A-Za-z]:[\\/]).*?)(?:\?[^:]*)?:(\d+):(\d+)\)?$/.exec(line);
     if (!found) continue;
@@ -83,12 +89,22 @@ function findPlace(blame) {
   return null;
 }
 
+/** An option, without running a getter: the program would notice that it ran twice. */
+function option(options, name) {
+  for (let object = options; object && typeof object === "object"; object = Object.getPrototypeOf(object)) {
+    const property = Object.getOwnPropertyDescriptor(object, name);
+    if (property) return property.value;
+  }
+  return undefined;
+}
+
 function watchChildProcesses() {
   const withoutShell = ([command, second, third], fn) => {
     if (typeof command !== "string") return;
-    const options = (Array.isArray(second) ? third : second) ?? {};
-    if (options.shell) {
-      checkShell(Array.isArray(second) ? [command, ...second].join(" ") : command, fn, options);
+    const options = Array.isArray(second) ? third : second;
+    if (option(options, "shell")) {
+      const words = Array.isArray(second) ? second.filter((word) => typeof word === "string") : [];
+      checkShell([command, ...words].join(" "), fn, options);
       return;
     }
     const problem = programProblem(command, options);
@@ -97,15 +113,16 @@ function watchChildProcesses() {
   for (const fn of ["spawn", "spawnSync", "execFile", "execFileSync"]) watch(childProcess, fn, withoutShell);
   for (const fn of ["exec", "execSync"]) {
     watch(childProcess, fn, ([command, options]) => {
-      if (typeof command === "string") checkShell(command, fn, options ?? {});
+      if (typeof command === "string") checkShell(command, fn, options);
     });
   }
 }
 
 function checkShell(command, fn, options) {
   // { shell: "/bin/bash" } asks for one shell by name.
-  if (typeof options.shell === "string") {
-    if (options.shell.startsWith("/")) report("missing-program", fn, { command: options.shell }, "caller");
+  const shell = option(options, "shell");
+  if (typeof shell === "string") {
+    if (shell.startsWith("/")) report("missing-program", fn, { command: shell }, "caller");
     return;
   }
   const problem = findPosixShell(command);
@@ -128,9 +145,11 @@ function programProblem(command, options) {
 function findProgram(command, options) {
   const isFile = (file) => statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
   const extensions = process.platform === "win32" ? [".exe", ".com", ".cmd", ".bat"] : [""];
+  const cwd = option(options, "cwd");
+  const list = option(option(options, "env") ?? process.env, "PATH");
   const folders = /[\\/]/.test(command)
-    ? [path.resolve(String(options.cwd ?? "."))]
-    : String((options.env ?? process.env).PATH ?? "").split(path.delimiter);
+    ? [path.resolve(typeof cwd === "string" ? cwd : ".")]
+    : (typeof list === "string" ? list : "").split(path.delimiter);
   for (const folder of folders) {
     for (const extension of extensions) {
       const file = path.resolve(folder, command) + (path.extname(command) ? "" : extension);
@@ -185,7 +204,7 @@ function watchFileNames() {
 
 function watchSockets() {
   watch(net.Server.prototype, "listen", ([where]) => {
-    const file = typeof where === "string" && !/^\d+$/.test(where) ? where : where?.path;
+    const file = typeof where === "string" && !/^\d+$/.test(where) ? where : option(where, "path");
     if (typeof file === "string" && !/^[\\/]{2}[.?][\\/]pipe[\\/]/i.test(file)) {
       report("socket", "listen", { name: file }, "caller");
     }

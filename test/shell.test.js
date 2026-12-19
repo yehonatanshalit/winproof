@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkPackageScripts } from "../src/package-scripts.js";
-import { findPosixShell, splitCommands } from "../src/utils/shell.js";
+import { findPosixShell, splitCommands } from "../src/utils/shell.cjs";
 
 describe("splitCommands", () => {
   it("splits at operators outside quotes", () => {

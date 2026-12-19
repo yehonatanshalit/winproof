@@ -159,6 +159,6 @@ esm.run("no-posix-process-api", posixProcess, {
       output: "const root = process.getuid?.() === 0;",
       errors: [{ messageId: "missing" }],
     },
-    { code: 'process.setuid("nobody");', errors: [{ messageId: "missing", data: { name: "setuid" } }] },
+    { code: 'process.setuid("nobody");', errors: [{ messageId: "setter", data: { name: "setuid" } }] },
   ],
 });

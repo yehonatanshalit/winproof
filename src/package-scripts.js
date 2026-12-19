@@ -1,4 +1,4 @@
-import { findPosixShell, SHELL_MESSAGES } from "./utils/shell.js";
+import { findPosixShell, SHELL_MESSAGES } from "./utils/shell.cjs";
 
 export const RULE = "no-posix-npm-script";
 

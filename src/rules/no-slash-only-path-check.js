@@ -52,7 +52,7 @@ export default {
         if (!SEARCH.has(method)) return;
         const text = staticString(node.arguments[0]);
         if (text === null) return;
-        if (text === "../" && isNativeResult(callee.object)) {
+        if (text === "../" && method !== "search" && isNativeResult(callee.object)) {
           if (isInsidePlatformCheck(node, sourceCode) || hasOtherTest(node, callee.object)) return;
           const verb = method === "startsWith" ? "starts with" : "contains";
           context.report({ node, messageId: "native", data: { verb, text }, fix: withSeparator(node.arguments[0]) });

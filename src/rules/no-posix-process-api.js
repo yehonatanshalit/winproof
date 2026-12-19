@@ -18,6 +18,9 @@ export default {
     messages: {
       missing:
         "process.{{name}} does not exist on Windows, so this throws a TypeError there. Use process.{{name}}?.().",
+      // Not "?.()": a server that could not give up its rights must not go on as if it did.
+      setter:
+        "process.{{name}} does not exist on Windows, so this throws a TypeError there. Check process.platform first, and decide whether the program may run there with all the rights of the user who started it.",
     },
   },
   create(context) {
@@ -29,8 +32,12 @@ export default {
         const name = propertyName(callee);
         if (node.optional || !FUNCTIONS.has(name) || sourceCode.getText(callee.object) !== "process") return;
         if (isInsidePlatformCheck(node, sourceCode) || isGuarded(node, `process.${name}`)) return;
+        if (!name.startsWith("get")) {
+          context.report({ node, messageId: "setter", data: { name } });
+          return;
+        }
         const fix = (fixer) => fixer.insertTextAfter(callee, "?.");
-        context.report({ node, messageId: "missing", data: { name }, fix: name.startsWith("get") ? fix : null });
+        context.report({ node, messageId: "missing", data: { name }, fix });
       },
     };
 
