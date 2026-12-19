@@ -31,10 +31,10 @@ export default {
       },
     ],
     messages: {
-      shim: "On Windows '{{command}}' is a .cmd shim, not an executable: {{fn}}() without a shell fails with ENOENT. Use the cross-spawn package, or pass shell: process.platform === \"win32\" and quote the arguments yourself.",
-      bin: 'On Windows the files in node_modules/.bin are .cmd shims next to a POSIX script, so {{fn}}() without a shell fails with ENOENT. Run the package\'s JavaScript entry with process.execPath, use the cross-spawn package, or pass shell: process.platform === "win32".',
+      shim: "On Windows '{{command}}' is a .cmd shim, not an executable: {{fn}}() without a shell fails with ENOENT. Use the cross-spawn package (7.1.1 or later). A shell also finds it, but is only safe when no argument comes from outside.",
+      bin: 'On Windows the files in node_modules/.bin are .cmd shims next to a POSIX script, so {{fn}}() without a shell fails with ENOENT. Run the package\'s JavaScript entry with process.execPath, or use the cross-spawn package (7.1.1 or later).',
       batch:
-        "Node refuses to {{fn}}() a .cmd or .bat file without a shell (EINVAL since Node 18.20.2 and 20.12.2). Use the cross-spawn package, or pass shell: true and quote the arguments yourself.",
+        "Node refuses to {{fn}}() a .cmd or .bat file without a shell (EINVAL since Node 18.20.2 and 20.12.2). Use the cross-spawn package (7.1.1 or later). A shell also runs it, but is only safe when no argument comes from outside.",
     },
   },
   create(context) {

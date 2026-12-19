@@ -78,15 +78,19 @@ const FS = new Set(["fs", "node:fs", "fs/promises", "node:fs/promises", "fs-extr
  * `import * as cp from ...` and the same shapes through `require`.
  */
 export function moduleFunction(callee, modules, sourceCode) {
+  // (0, child_process_1.spawn)(...): what TypeScript makes of a named import.
+  if (callee.type === "SequenceExpression") callee = callee.expressions.at(-1);
   if (callee.type === "Identifier") {
     const binding = resolveBinding(callee, sourceCode);
     if (binding?.module && modules.has(binding.module) && binding.imported) return binding.imported;
     return null;
   }
-  if (callee.type === "MemberExpression" && callee.object.type === "Identifier") {
+  if (callee.type === "MemberExpression") {
     const name = propertyName(callee);
-    if (!name) return null;
-    const binding = resolveBinding(callee.object, sourceCode);
+    // path_1.default.join(...), also made by TypeScript.
+    const object = propertyName(callee.object) === "default" ? callee.object.object : callee.object;
+    if (!name || object.type !== "Identifier") return null;
+    const binding = resolveBinding(object, sourceCode);
     if (binding?.module && modules.has(binding.module) && (binding.whole || binding.imported === "promises")) {
       return name;
     }
@@ -130,7 +134,7 @@ export function resolveConst(node, sourceCode, depth = 4) {
   return node;
 }
 
-function findVariable(identifier, sourceCode) {
+export function findVariable(identifier, sourceCode) {
   let scope = sourceCode.getScope(identifier);
   while (scope) {
     const variable = scope.set.get(identifier.name);
@@ -142,7 +146,8 @@ function findVariable(identifier, sourceCode) {
 
 /**
  * When `identifier` is a parameter of a named local function: `{ index, calls }` with the parameter's
- * position and every direct call of that function in the file. Otherwise null.
+ * position and every direct call of that function in the file. `escapes` is true when the function is also
+ * used in another way (exported, passed on), so there may be more calls. Otherwise null.
  */
 export function parameterCalls(identifier, sourceCode) {
   const def = findVariable(identifier, sourceCode)?.defs[0];
@@ -151,10 +156,13 @@ export function parameterCalls(identifier, sourceCode) {
   const index = fn.params.findIndex((p) => (p.type === "AssignmentPattern" ? p.left : p) === def.name);
   const id = fn.id ?? (fn.parent?.type === "VariableDeclarator" ? fn.parent.id : null);
   if (index === -1 || id?.type !== "Identifier") return null;
-  const calls = (findVariable(id, sourceCode)?.references ?? [])
-    .map((r) => r.identifier.parent)
-    .filter((p) => p?.type === "CallExpression" && p.callee.type === "Identifier" && p.callee.name === id.name);
-  return { index, calls };
+  const uses = (findVariable(id, sourceCode)?.references ?? []).map((r) => r.identifier).filter((used) => used !== id);
+  const calls = uses.filter((used) => used.parent?.type === "CallExpression" && used.parent.callee === used);
+  return {
+    index,
+    calls: calls.map((used) => used.parent),
+    escapes: calls.length < uses.length || isExportedDeclaration(id),
+  };
 }
 
 /** An expression that gives a native path: path.join(), process.cwd(), __dirname, fileURLToPath()... */
@@ -196,7 +204,13 @@ function resolveBinding(identifier, sourceCode) {
     return { module, whole: true };
   }
   if (def.type === "Variable" && def.node.init) {
-    const init = unwrapRequire(def.node.init);
+    const promisified = promisifiedFunction(def.node.init);
+    if (promisified) {
+      const imported = promisified.type === "Identifier" ? null : propertyName(promisified);
+      const binding = resolveBinding(imported ? promisified.object : promisified, sourceCode);
+      return imported && binding?.whole ? { module: binding.module, imported } : binding;
+    }
+    const init = unwrapRequire(withoutInterop(def.node.init));
     if (!init) return null;
     const { module, member } = init;
     if (def.node.id.type === "Identifier") {
@@ -212,6 +226,26 @@ function resolveBinding(identifier, sourceCode) {
     }
   }
   return null;
+}
+
+/** `promisify(execFile)` and `util.promisify(cp.execFile)` → the function that is wrapped. */
+function promisifiedFunction(node) {
+  if (node.type !== "CallExpression" || node.arguments.length === 0) return null;
+  const callee = node.callee.type === "SequenceExpression" ? node.callee.expressions.at(-1) : node.callee;
+  const name = callee.type === "Identifier" ? callee.name : propertyName(callee);
+  const argument = node.arguments[0];
+  const isSimple =
+    argument.type === "Identifier" || (propertyName(argument) !== null && argument.object.type === "Identifier");
+  return name === "promisify" && isSimple ? argument : null;
+}
+
+/** `__importDefault(require("m"))` and `__toESM(require("m"), 1)` → `require("m")`. */
+function withoutInterop(node) {
+  const isHelper =
+    node.type === "CallExpression" &&
+    node.callee.type === "Identifier" &&
+    /^_{1,2}(?:import(?:Default|Star)|toESM|interopRequire\w+)$/.test(node.callee.name);
+  return isHelper && node.arguments.length > 0 ? node.arguments[0] : node;
 }
 
 /** `require("m")` or `require("m").x` → `{ module, member }`. */
@@ -236,21 +270,99 @@ function unwrapRequire(node) {
 const PLATFORM_TEST = /process\.platform|\bplatform\b|win32|is_?(win(dows|32)?|mac(os)?|darwin|linux|posix|unix)\b/i;
 const PLATFORM_NAME = /win(dows|32)|darwin|mac(os)?|linux|posix|unix/i;
 
+/** True for `process.platform === "win32"`, and for `windows` when `const windows = process.platform === "win32"`. */
+export function mentionsPlatform(node, sourceCode) {
+  return (
+    PLATFORM_TEST.test(sourceCode.getText(node)) ||
+    containsNode(
+      node,
+      (n) =>
+        n.type === "Identifier" && PLATFORM_TEST.test(sourceCode.getText(resolveConst(n, sourceCode)).slice(0, 200)),
+      sourceCode.visitorKeys,
+    )
+  );
+}
+
+/** True for code in the branch that other systems take: `else` of `if (process.platform === "win32")`. */
+export function isInOtherPlatformBranch(node, sourceCode) {
+  let child = node;
+  for (const ancestor of sourceCode.getAncestors(node).reverse()) {
+    if (
+      (ancestor.type === "IfStatement" || ancestor.type === "ConditionalExpression") &&
+      ancestor.test !== child &&
+      mentionsPlatform(ancestor.test, sourceCode)
+    ) {
+      const test = sourceCode.getText(resolveConst(ancestor.test, sourceCode));
+      const isNegated = /!==?|^!/.test(test);
+      const namesOther = /darwin|linux|mac|posix|unix/i.test(test) && !/win32|windows/i.test(test);
+      if ((ancestor.alternate === child) !== (isNegated || namesOther)) return true;
+    }
+    child = ancestor;
+  }
+  return false;
+}
+
+/** The closest function around `node`, or the whole program. */
+export function enclosingFunction(node, sourceCode) {
+  return (
+    sourceCode
+      .getAncestors(node)
+      .reverse()
+      .find((a) => /Function/.test(a.type)) ?? sourceCode.ast
+  );
+}
+
+/**
+ * True if the text of an expression is not known from this file, so it may hold spaces, quotes or anything
+ * else. Follows constants, and the parameters of functions that are only called in this file.
+ */
+export function isDynamic(node, sourceCode, depth = 6) {
+  if (!node || depth === 0) return true;
+  const dynamic = (n) => isDynamic(n, sourceCode, depth - 1);
+  node = resolveConst(node, sourceCode);
+  switch (node.type) {
+    case "Literal":
+    case "ObjectExpression":
+    case "UnaryExpression":
+      return false;
+    case "TemplateLiteral":
+      return node.expressions.some(dynamic);
+    case "ArrayExpression":
+      return node.elements.some((e) => e && dynamic(e.type === "SpreadElement" ? e.argument : e));
+    case "ConditionalExpression":
+      return dynamic(node.consequent) || dynamic(node.alternate);
+    case "LogicalExpression":
+    case "BinaryExpression":
+      return /^[-*/%<>=!]/.test(node.operator) ? false : dynamic(node.left) || dynamic(node.right);
+    case "CallExpression": {
+      const name = propertyName(node.callee);
+      if (name === "concat" || name === "filter" || name === "slice" || name === "flat" || name === "split") {
+        return dynamic(node.callee.object) || (name === "concat" && node.arguments.some(dynamic));
+      }
+      return !(node.callee.type === "Identifier" && /^(?:Number|parseInt|parseFloat|Boolean)$/.test(node.callee.name));
+    }
+    case "Identifier": {
+      if (node.name === "undefined") return false;
+      const parameter = parameterCalls(node, sourceCode);
+      if (!parameter || parameter.calls.length === 0 || parameter.escapes) return true;
+      return parameter.calls.some((call) => {
+        const argument = call.arguments[parameter.index];
+        if (call.arguments.slice(0, parameter.index + 1).some((a) => a.type === "SpreadElement")) return true;
+        return argument !== undefined && dynamic(argument);
+      });
+    }
+    default:
+      return true;
+  }
+}
+
 /**
  * True if the code around `node` already treats platforms differently, so Windows is likely handled:
  * an `if`/ternary/`&&`/`switch` on the platform, an earlier `if (isWindows) return`, a table keyed by
  * platform, a function named after one (`openOnMac`), or a function that is only called from such code.
  */
 export function isInsidePlatformCheck(node, sourceCode, visited = new Set()) {
-  // Also `if (windows)` with `const windows = process.platform === "win32"` further up.
-  const isPlatformTest = (test) =>
-    PLATFORM_TEST.test(sourceCode.getText(test)) ||
-    containsNode(
-      test,
-      (n) =>
-        n.type === "Identifier" && PLATFORM_TEST.test(sourceCode.getText(resolveConst(n, sourceCode)).slice(0, 200)),
-      sourceCode.visitorKeys,
-    );
+  const isPlatformTest = (test) => mentionsPlatform(test, sourceCode);
   let child = node;
   for (const ancestor of sourceCode.getAncestors(node).reverse()) {
     if (ancestor.type === "IfStatement" || ancestor.type === "ConditionalExpression") {
