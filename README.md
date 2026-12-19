@@ -74,7 +74,7 @@ or skills for AI agents behind such links.** The fix is one line: write `@AGENTS
 ```
 
 From then on every JavaScript, TypeScript and `package.json` file that Claude writes is checked right
-away, and Claude is told what was found before it goes on. This is a real session, with a
+away, and Claude is told what was found before it goes on. This is a real session (with version 0.2), with a
 request that says nothing about Windows:
 
 ```console
@@ -82,7 +82,7 @@ request that says nothing about Windows:
   and then loads ./app.config.js and prints its default export.
 
 ● Write(setup.mjs)
-  ⎿ winproof: found problems in the code you just wrote (setup.mjs).
+  ⎿ winproof: this code does not work on Windows (setup.mjs).
     - line 25, no-spawn-shim-without-shell: On Windows 'npm' is a .cmd shim, not an executable ...
 
 ● Edit(setup.mjs)
