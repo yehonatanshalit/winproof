@@ -11,7 +11,9 @@ const bin = fileURLToPath(new URL("../bin/winproof.js", import.meta.url));
 const fixtures = fileURLToPath(new URL("../fixtures", import.meta.url));
 
 function run(args, cwd = fixtures) {
-  return spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8" });
+  // On GitHub Actions every problem is also written as an annotation.
+  const env = { ...process.env, GITHUB_ACTIONS: "" };
+  return spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", env });
 }
 
 describe("winproof CLI", () => {
@@ -139,4 +141,73 @@ describe("winproof CLI", () => {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /no such file or folder/);
   });
+
+  it("--fix --since leaves old lines alone", () => {
+    const dir = repository({ "a.js": 'export const a = "/dev/null";\n' });
+    writeFileSync(path.join(dir, "a.js"), 'export const a = "/dev/null";\nexport const b = "/dev/null";\n');
+    const r = run(["--fix", "--since", "HEAD"], dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const [first, ...rest] = readFileSync(path.join(dir, "a.js"), "utf8")
+      .split("\n")
+      .filter((l) => l.includes("export"));
+    assert.match(first, /"\/dev\/null"/);
+    assert.doesNotMatch(rest.join(), /\/dev\/null/);
+  });
+
+  it("shows security first, then what users run, then scripts, and explains each rule once", () => {
+    const shell =
+      'import { spawn } from "node:child_process";\nexport const f = (args) => spawn("npm", args, { shell: true });\n';
+    const home = "export const h = process.env.HOME;\n";
+    const dir = repository({ "scripts/a.js": home, "src/a.js": home + home.replace("h =", "i ="), "src/z.js": shell });
+    const { stdout } = run([], dir);
+    const order = [
+      "Security (1)",
+      "src/z.js",
+      "Code that users run (2)",
+      "src/a.js",
+      "Your own scripts and settings (1)",
+      "scripts/a.js",
+    ];
+    const places = order.map((text) => stdout.indexOf(text));
+    assert.ok(!places.includes(-1), stdout);
+    assert.deepEqual(
+      places,
+      places.toSorted((a, b) => a - b),
+    );
+    assert.equal(stdout.match(/by default/g)?.length, 1, stdout);
+  });
+
+  it("reports names that git cannot write on Windows, also in tests, and links", () => {
+    const dir = repository({ "a.js": "" });
+    const blob = git(dir, "hash-object", "-w", "a.js").trim();
+    const add = (mode, name) =>
+      git(dir, "-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", `${mode},${blob},${name}`);
+    add("100644", "test/fixtures/aux.js");
+    add("120000", "CLAUDE.md");
+    const r = run([".", "--json"], dir);
+    assert.deepEqual(
+      JSON.parse(r.stdout).map((f) => `${f.rule} ${f.file}`),
+      ["portable-file-names test/fixtures/aux.js", "no-tracked-symlink CLAUDE.md"],
+    );
+  });
+
+  function git(cwd, ...args) {
+    return execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", ...args], {
+      cwd,
+      encoding: "utf8",
+    });
+  }
+
+  function repository(files) {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    git(dir, "init", "-q");
+    for (const [name, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), text);
+    }
+    git(dir, "add", ".");
+    git(dir, "commit", "-q", "-m", "start");
+    return dir;
+  }
 });

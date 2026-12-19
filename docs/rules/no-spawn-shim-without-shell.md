@@ -36,8 +36,9 @@ read.
 
 ## Fix
 
-Use [cross-spawn](https://www.npmjs.com/package/cross-spawn), which finds and runs
-shims safely:
+Use [cross-spawn](https://www.npmjs.com/package/cross-spawn) 7.1.1 or later, which finds and runs
+shims and escapes their arguments. Earlier versions have
+[known holes](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
 
 ```js
 import spawn from "cross-spawn";
@@ -45,12 +46,8 @@ import spawn from "cross-spawn";
 spawn("npm", ["install"]);
 ```
 
-Or use a shell on Windows, and quote arguments that may contain spaces or shell
-characters yourself:
-
-```js
-spawn("npm", ["install"], { shell: process.platform === "win32" });
-```
+`shell: true` also starts them, but Node then puts the arguments into the command without quoting them. Only use it
+when all of them are fixed text: see [no-unescaped-shell-args](no-unescaped-shell-args.md).
 
 There is no automatic fix, because both choices change how arguments are passed.
 

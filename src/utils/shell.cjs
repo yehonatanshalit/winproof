@@ -1,7 +1,10 @@
+"use strict";
+// CommonJS, because the preload of `winproof run` uses it in every version of Node.
+
 /** Finds what cmd.exe, the shell behind exec() and npm scripts on Windows, cannot run in a command. */
 
 // Not on PATH in Windows, also not with Git for Windows in its default setup.
-export const POSIX_COMMANDS = new Set(
+const POSIX_COMMANDS = new Set(
   (
     "rm cp mv ln cat touch ls pwd chmod chown grep egrep sed awk head tail cut tr wc tee xargs which uname " +
     "kill killall pkill pgrep ps lsof open xdg-open pbcopy pbpaste xclip export source command test true false " +
@@ -13,7 +16,7 @@ export const POSIX_COMMANDS = new Set(
  * Splits a command at `&&`, `||`, `;`, `|` and `&` outside quotes.
  * Returns the trimmed parts; `\0` in the input stands for an unknown value.
  */
-export function splitCommands(command) {
+function splitCommands(command) {
   const parts = [];
   let current = "";
   let quote = null;
@@ -42,7 +45,7 @@ export function splitCommands(command) {
  * The first thing in `command` that fails in cmd.exe:
  * `{ kind: "command" | "assignment" | "mkdir" | "script" | "quotes" | "variable", text }`, or null.
  */
-export function findPosixShell(command) {
+function findPosixShell(command) {
   for (const part of splitCommands(command)) {
     const words = part.split(/\s+/);
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0])) return { kind: "assignment", text: words[0] };
@@ -63,7 +66,7 @@ export function findPosixShell(command) {
 }
 
 /** One sentence for each kind of problem, shared by the rule and the package.json check. */
-export const SHELL_MESSAGES = {
+const SHELL_MESSAGES = {
   command: "Windows has no '{{text}}' command. {{hint}}",
   assignment: "cmd.exe cannot run '{{text}}...' before a command. {{assignmentHint}}",
   mkdir: "In cmd.exe 'mkdir -p' is an error or makes a folder named '-p'. Use fs.mkdirSync(dir, { recursive: true }).",
@@ -75,7 +78,7 @@ export const SHELL_MESSAGES = {
 };
 
 /** What to use instead of a POSIX command. */
-export function commandHint(command) {
+function commandHint(command) {
   if (command === "which" || command === "command") return "Use 'where' there, or the which package.";
   if (command === "open" || command === "xdg-open") return "Use the open package, or 'start' through cmd there.";
   if (command === "rm" || command === "unlink") return "Use fs.rmSync(path, { recursive: true, force: true }).";
@@ -87,3 +90,5 @@ export function commandHint(command) {
   if (/^(lsof|ps|pgrep)$/.test(command)) return "Use 'netstat -ano' or 'tasklist' there.";
   return 'Do this in Node.js, or add a branch for process.platform === "win32".';
 }
+
+module.exports = { POSIX_COMMANDS, splitCommands, findPosixShell, SHELL_MESSAGES, commandHint };

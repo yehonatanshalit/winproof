@@ -1,7 +1,7 @@
 {
   "name": "winproof",
-  "version": "0.2.1",
-  "description": "Find and fix Node.js code that silently breaks on Windows. Zero-config CLI, Claude Code plugin, GitHub Action and ESLint plugin.",
+  "version": "0.3.0",
+  "description": "Find Node.js bugs and security holes that only exist on Windows, from a Mac or Linux. Zero-config CLI, runtime check, Claude Code plugin, GitHub Action and ESLint plugin.",
   "type": "module",
   "exports": {
     ".": "./src/index.js",
@@ -28,6 +28,9 @@
     "eslintplugin",
     "eslint-plugin",
     "windows",
+    "security",
+    "path-traversal",
+    "command-injection",
     "cross-platform",
     "portability",
     "nodejs",
@@ -46,6 +49,7 @@
   "homepage": "https://github.com/yehonatanshalit/winproof#readme",
   "dependencies": {
     "@typescript-eslint/parser": "^8.75.0",
+    "cross-spawn": "^7.1.2",
     "eslint": "^10.17.0"
   },
   "devDependencies": {

@@ -24,6 +24,8 @@ export function addImports(context, fixer, needs, { append = "" } = {}) {
     const fromModule = imports.filter((n) => sources.has(n.source.value) && n.importKind !== "type");
     const existing = findLocal(fromModule, name);
     if (existing) {
+      // function f(sep) { ... }: there the name means something else.
+      if (isShadowed(sourceCode, program, existing.split(".")[0])) return null;
       locals.set(name, existing);
       continue;
     }
@@ -103,6 +105,17 @@ function isEsModule(context, program) {
 
 function importedName(spec) {
   return spec.imported.type === "Identifier" ? spec.imported.name : spec.imported.value;
+}
+
+/** True if a function or block inside the module declares `name` again. */
+function isShadowed(sourceCode, program, name) {
+  const scopes = [...sourceCode.getScope(program).childScopes];
+  while (scopes.length > 0) {
+    const scope = scopes.pop();
+    if (scope.type !== "module" && scope.set.has(name)) return true;
+    scopes.push(...scope.childScopes);
+  }
+  return false;
 }
 
 /** True if `name` is declared or referenced anywhere in the module, so adding it could collide. */

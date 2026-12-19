@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 const HELP = `winproof: find Node.js code that silently breaks on Windows.
 
 Usage: winproof [options] [paths...]
+       winproof run <command>
        winproof hook
 
 Scans the given files or folders (default: the current folder), and the scripts
@@ -18,6 +19,9 @@ Options:
   --json          Print the results as JSON
   -h, --help      Show this help
   -v, --version
+
+winproof run starts a command, such as "winproof run npm test", on any system, and
+reports what its Node processes do that would fail on Windows, while it runs.
 
 winproof hook reads a Claude Code PostToolUse event from stdin and checks the
 file that was just written.
@@ -34,6 +38,8 @@ try {
 }
 
 async function main() {
+  // Everything after "run" belongs to the other command.
+  if (process.argv[2] === "run") return runCommand(process.argv.slice(3));
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -68,6 +74,29 @@ async function main() {
   return result.findings.length > 0 ? 1 : 0;
 }
 
+/** Watches a command while it runs. The exit code is the command's own, or 1 when only problems were found. */
+async function runCommand(command) {
+  if (command[0] === "--") command = command.slice(1);
+  if (command.length === 0) throw new Error("run needs a command, for example: winproof run npm test");
+  const { run } = await import("../src/run.js");
+  // stderr, so that the output of the command stays as it is.
+  const { findings, handled, code } = await run(command, (f) => {
+    process.stderr.write(`\nwinproof: ${f.file}:${f.line} would fail on Windows\n  ${f.message}\n\n`);
+  });
+  const count = findings.length;
+  process.stderr.write(
+    count === 0
+      ? "\nwinproof: saw no call that fails on Windows. Code that did not run was not checked.\n"
+      : `\nwinproof: ${count} ${count === 1 ? "call" : "calls"} in this run would fail on Windows:\n${findings.map((f) => `  ${f.file}:${f.line}  ${f.message.split(". ")[0]}\n`).join("")}`,
+  );
+  if (handled > 0)
+    process.stderr.write(
+      `winproof: ${handled} more ${handled === 1 ? "is" : "are"} in code that has its own way for Windows.\n`,
+    );
+  if (process.env.GITHUB_ACTIONS === "true") annotate(findings.map((f) => ({ ...f, rule: f.kind })));
+  return code || (count > 0 ? 1 : 0);
+}
+
 /** A failure of the check itself must never get in the agent's way, so it exits 0. */
 async function hook() {
   try {
@@ -89,12 +118,28 @@ function report({ findings, hidden, scanned, unparsed, fixed }) {
     out.write("winproof: no JavaScript or TypeScript files to check.\n");
     return;
   }
-  const byFile = new Map();
-  for (const f of findings) byFile.set(f.file, [...(byFile.get(f.file) ?? []), f]);
-  for (const [file, list] of byFile) {
-    out.write(`\n${file}\n`);
-    for (const f of list) {
-      out.write(`  ${f.line}:${f.column}  ${f.rule}${f.fixable ? " (fixable)" : ""}\n    ${f.message}\n`);
+  const isTerminal = out.isTTY && !process.env.NO_COLOR;
+  const bold = (text) => (isTerminal ? `\x1b[1m${text}\x1b[22m` : text);
+  const dim = (text) => (isTerminal ? `\x1b[2m${text}\x1b[22m` : text);
+  const sections = [
+    ["Security", findings.filter((f) => f.security && !f.developer)],
+    ["Code that users run", findings.filter((f) => !f.security && !f.developer)],
+    ["Your own scripts and settings", findings.filter((f) => f.developer)],
+  ].filter(([, list]) => list.length > 0);
+  // Each rule is explained where it comes up first. After that the line of code says enough.
+  const explained = new Set();
+  for (const [title, list] of sections) {
+    out.write(`\n${bold(`${title} (${list.length})`)}\n`);
+    const byFile = new Map();
+    for (const f of list) byFile.set(f.file, [...(byFile.get(f.file) ?? []), f]);
+    for (const [file, inFile] of byFile) {
+      out.write(`\n${file}\n`);
+      for (const f of inFile) {
+        out.write(`  ${f.line}:${f.column}  ${f.rule}${f.fixable ? " (fixable)" : ""}\n`);
+        if (f.code) out.write(`    ${dim(f.code)}\n`);
+        if (!explained.has(f.rule) || f.code === null) out.write(`    ${f.message}\n`);
+        explained.add(f.rule);
+      }
     }
   }
   const fixable = findings.filter((f) => f.fixable).length;
@@ -103,7 +148,7 @@ function report({ findings, hidden, scanned, unparsed, fixed }) {
   if (findings.length === 0) {
     out.write(`No Windows problems found in ${count(scanned, "file")}.\n`);
   } else {
-    out.write(`${count(findings.length, "problem")} in ${count(byFile.size, "file")}`);
+    out.write(`${count(findings.length, "problem")} in ${count(new Set(findings.map((f) => f.file)).size, "file")}`);
     out.write(fixable > 0 ? `, ${fixable} fixable with --fix.\n` : ".\n");
   }
   if (hidden > 0) out.write(`${hidden} more in tests, fixtures or benchmarks: show with --tests.\n`);

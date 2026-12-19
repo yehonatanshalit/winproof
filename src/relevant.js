@@ -1,5 +1,5 @@
 import { DEFAULT_SHIMS } from "./rules/no-spawn-shim-without-shell.js";
-import { POSIX_COMMANDS } from "./utils/shell.js";
+import { POSIX_COMMANDS } from "./utils/shell.cjs";
 
 /**
  * A quick look at a file's text, to skip the slow part (parsing) when no rule can report anything in it.
@@ -53,6 +53,20 @@ export const canReport = {
     all(/["'`]\\?\/tmp(?:\\?\/|["'`$])/, any(PATH_MODULE, FS_MODULE)),
     all(/\blisten\b/, /\.sock(?:et)?["'`]/),
   ),
+  "no-unescaped-shell-args": all(any(CHILD_PROCESS, /["'`]cross-spawn["'`]/), any(/\bshell\b/, /["'`]\/[ck]["'`]/i)),
+  "no-powershell-interpolation": all(/powershell|pwsh/i, /\$\{|\+/),
+  "no-slash-only-path-check": all(
+    any(PATH_MODULE, FS_MODULE),
+    any(/["'`](?:\.\.)?\/(?:\.\.)?["'`]/, /\\\/[^\n]{0,20}\/[a-z]*\.test\b/),
+    /\b(?:includes|indexOf|startsWith|search|test)\b/,
+  ),
+  "no-folder-prefix-check": all(PATH_MODULE, /![^\n]*\bstartsWith\b|!\s*\w[^;]{0,200}\bstartsWith\b/),
+  "no-native-path-in-glob": all(/["'`](?:glob|fast-glob|globby|tinyglobby)["'`]/, NATIVE_PATH),
+  "no-native-path-in-code": all(NATIVE_PATH, /\b(?:from|import|require(?:\.resolve)?)\s*\(?\s*\\?["'`]\$\{/),
+  "no-slash-as-absolute-path": all(PATH_MODULE, /["'`]\/["'`]/, /\bjoin\b/, /\bstartsWith\b|\[\s*0\s*\]|\bcharAt\b/),
+  "no-colon-in-path-list": all(/\b(?:NODE_)?PATH\b/, /\benv\b/i, /["'`]:["'`]|\}:|:\$\{|:["'`]/),
+  "no-symlink-without-fallback": all(FS_MODULE, /\bsymlink(?:Sync)?\b/),
+  "no-posix-process-api": any(/\bprocess\s*\.\s*(?:[gs]ete?[ug]id|[gs]etgroups|initgroups)\b/),
   "no-kill-process-group": any(/\bkill\b[^(]{0,40}\(\s*(?:[-(]|\/[*/])/),
 };
 

@@ -25,10 +25,13 @@ export async function checkWrittenFile(input) {
   const findings = result.findings.filter((f) => written === null || written.has(lines[f.line - 1]?.trim()));
   if (findings.length === 0) return null;
 
+  const security = findings.filter((f) => f.security);
   return [
-    `winproof: this code does not work on Windows (${tool.file_path}).`,
-    ...findings.map((f) => `- line ${f.line}, ${f.rule}: ${f.message}`),
-    "Fix these lines now. People on Windows may run this code even if its author does not. Only leave a line as it is when the code is for one system by design, and then tell the user.",
+    `winproof: found problems in the code you just wrote (${tool.file_path}).`,
+    ...[...security, ...findings.filter((f) => !f.security)].map(
+      (f) => `- line ${f.line}, ${f.rule}${f.security ? " (security)" : ""}: ${f.message}`,
+    ),
+    "Please fix these lines. People on Windows may run this code even if its author does not. Leave a line as it is when the code is for one system by design, or when the report is wrong, and tell the user.",
   ].join("\n");
 }
 

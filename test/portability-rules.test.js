@@ -1,0 +1,164 @@
+import absolute from "../src/rules/no-slash-as-absolute-path.js";
+import code from "../src/rules/no-native-path-in-code.js";
+import glob from "../src/rules/no-native-path-in-glob.js";
+import list from "../src/rules/no-colon-in-path-list.js";
+import posixProcess from "../src/rules/no-posix-process-api.js";
+import symlink from "../src/rules/no-symlink-without-fallback.js";
+import { cjs, esm } from "./helpers.js";
+
+const path = 'import path from "node:path";\n';
+
+esm.run("no-native-path-in-glob", glob, {
+  valid: [
+    path + 'import { glob } from "glob"; export const f = (dir) => glob("**/*.js", { cwd: dir });',
+    path +
+      'import { glob } from "glob"; export const f = (dir) => glob(path.join(dir, "**/*.js"), { windowsPathsNoEscape: true });',
+    path + 'import { glob } from "glob"; export const f = (dir) => glob(path.posix.join(dir, "**/*.js"));',
+    path + 'import fg from "fast-glob"; export const f = (dir) => fg(fg.convertPathToPattern(dir) + "/**/*.js");',
+    // Node's own glob accepts both.
+    path + 'import { globSync } from "node:fs"; export const f = (dir) => globSync(path.join(dir, "*.js"));',
+    path + 'import fg from "fast-glob"; export const f = (dir) => fg(path.join(dir, "package.json"));',
+  ],
+  invalid: [
+    {
+      code: path + 'import { glob } from "glob"; export const f = (dir) => glob(path.join(dir, "**/*.js"));',
+      errors: [{ messageId: "glob", data: { module: "glob" } }],
+    },
+    {
+      code:
+        path + 'import fg from "fast-glob"; export const f = (dir) => fg.sync([path.join(dir, "*.css"), "src/*.js"]);',
+      errors: [{ messageId: "glob", data: { module: "fast-glob" } }],
+    },
+    {
+      code: 'import { globby } from "globby"; await globby(`${process.cwd()}/src/**/*.ts`);',
+      errors: [{ messageId: "glob" }],
+    },
+  ],
+});
+
+cjs.run("no-native-path-in-glob (require)", glob, {
+  valid: [],
+  invalid: [
+    {
+      code: 'const path = require("path"); const glob = require("glob"); module.exports = (dir) => glob.sync(path.join(dir, "src", "**/*"));',
+      errors: [{ messageId: "glob" }],
+    },
+  ],
+});
+
+esm.run("no-native-path-in-code", code, {
+  valid: [
+    path + 'const file = path.resolve("a.js"); export default `import x from ${JSON.stringify(file)};`;',
+    path + 'const file = path.resolve("a.js"); console.log(`Loaded the config from "${file}"`);',
+    path + 'const file = path.resolve("a.js"); console.log(`x was imported from "${file}"`);',
+    'export const f = (name) => `import x from "${name}";`;',
+  ],
+  invalid: [
+    {
+      code: path + 'const file = path.resolve("a.js"); export default `import x from "${file}";`;',
+      errors: [{ messageId: "code" }],
+    },
+    {
+      code: path + "export const f = (a, b) => `export * from '${path.relative(a, b)}';`;",
+      errors: [{ messageId: "code" }],
+    },
+    { code: 'export default `module.exports = require("${process.cwd()}/a.js");`;', errors: [{ messageId: "code" }] },
+  ],
+});
+
+esm.run("no-slash-as-absolute-path", absolute, {
+  valid: [
+    path + "export const f = (p) => (path.isAbsolute(p) ? p : path.join(process.cwd(), p));",
+    // path.resolve() returns an absolute path unchanged.
+    path + 'export const f = (p) => (p.startsWith("/") ? p : path.resolve(p));',
+    path + 'export const f = (p) => (p.startsWith("/") ? p : `/${p}`);',
+    path + 'export const f = (p) => (p.startsWith("/") ? p : path.posix.join("/", p));',
+  ],
+  invalid: [
+    {
+      code: path + 'export const f = (p) => (p.startsWith("/") ? p : path.join(process.cwd(), p));',
+      output: path + "export const f = (p) => (path.isAbsolute(p) ? p : path.join(process.cwd(), p));",
+      errors: [{ messageId: "absolute" }],
+    },
+    {
+      code: path + 'export function f(p) { if (!p.startsWith("/")) p = path.join(process.cwd(), p); return p; }',
+      output: path + "export function f(p) { if (!path.isAbsolute(p)) p = path.join(process.cwd(), p); return p; }",
+      errors: [{ messageId: "absolute" }],
+    },
+    {
+      code: path + 'export const f = (p) => (p[0] !== "/" ? 0 : 1) || (p[0] === "/" ? p : path.join("a", p));',
+      output: path + 'export const f = (p) => (p[0] !== "/" ? 0 : 1) || (path.isAbsolute(p) ? p : path.join("a", p));',
+      errors: [{ messageId: "absolute" }],
+    },
+  ],
+});
+
+esm.run("no-colon-in-path-list", list, {
+  valid: [
+    path + "export const f = (bin) => `${bin}${path.delimiter}${process.env.PATH}`;",
+    'export const f = (bin) => (process.platform === "win32" ? `${bin};${process.env.PATH}` : `${bin}:${process.env.PATH}`);',
+    "console.log(`PATH: ${process.env.PATH}`);",
+    "export const f = (a) => `${a}:${process.env.PORT}`;",
+  ],
+  invalid: [
+    {
+      code: path + "export const f = (bin) => `${bin}:${process.env.PATH}`;",
+      output: path + "export const f = (bin) => `${bin}${path.delimiter}${process.env.PATH}`;",
+      errors: [{ messageId: "list", data: { name: "PATH" } }],
+    },
+    {
+      code: path + 'export const f = (env, bin) => `${env.PATH ?? ""}:${bin}`;',
+      output: path + 'export const f = (env, bin) => `${env.PATH ?? ""}${path.delimiter}${bin}`;',
+      errors: [{ messageId: "list" }],
+    },
+    {
+      code: path + 'export const f = (bin) => bin + ":" + process.env.PATH;',
+      output: path + "export const f = (bin) => bin + path.delimiter + process.env.PATH;",
+      errors: [{ messageId: "list" }],
+    },
+    {
+      code: path + 'export const f = (bin) => [bin, process.env.PATH].join(":");',
+      output: path + "export const f = (bin) => [bin, process.env.PATH].join(path.delimiter);",
+      errors: [{ messageId: "list" }],
+    },
+  ],
+});
+
+esm.run("no-symlink-without-fallback", symlink, {
+  valid: [
+    'import fs from "node:fs"; export const f = (a, b) => fs.symlinkSync(a, b, "junction");',
+    'import fs from "node:fs"; export const f = (a, b, type) => fs.symlinkSync(a, b, type);',
+    'import fs from "node:fs"; export function f(a, b) { try { fs.symlinkSync(a, b); } catch { fs.cpSync(a, b); } }',
+    'import fs from "node:fs/promises"; export const f = (a, b) => fs.symlink(a, b).catch(() => fs.cp(a, b));',
+    'import fs from "node:fs"; export function f(a, b) { if (process.platform !== "win32") fs.symlinkSync(a, b); }',
+  ],
+  invalid: [
+    {
+      code: 'import fs from "node:fs"; export const f = (a, b) => fs.symlinkSync(a, b);',
+      errors: [{ messageId: "symlink" }],
+    },
+    {
+      code: 'import { symlink } from "node:fs/promises"; export const f = async (a, b) => { await symlink(a, b, "dir"); };',
+      errors: [{ messageId: "symlink" }],
+    },
+  ],
+});
+
+esm.run("no-posix-process-api", posixProcess, {
+  valid: [
+    "process.getuid?.();",
+    "const uid = process.getuid ? process.getuid() : 0;",
+    "const root = process.getuid && process.getuid() === 0;",
+    'if (process.platform !== "win32") process.setuid("nobody");',
+    "function f() { if (!process.getuid) return 0; return process.getuid(); }",
+    "try { process.getuid(); } catch {}",
+  ],
+  invalid: [
+    {
+      code: "const root = process.getuid() === 0;",
+      output: "const root = process.getuid?.() === 0;",
+      errors: [{ messageId: "missing" }],
+    },
+    { code: 'process.setuid("nobody");', errors: [{ messageId: "setter", data: { name: "setuid" } }] },
+  ],
+});

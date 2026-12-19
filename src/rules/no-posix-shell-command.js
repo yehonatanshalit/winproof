@@ -1,5 +1,5 @@
 import { childProcessFunction, isInsidePlatformCheck, resolveConst, staticString } from "../utils/ast.js";
-import { commandHint, findPosixShell, POSIX_COMMANDS, SHELL_MESSAGES } from "../utils/shell.js";
+import { commandHint, findPosixShell, POSIX_COMMANDS, SHELL_MESSAGES } from "../utils/shell.cjs";
 
 const SHELL_RUNNERS = new Set(["exec", "execSync"]);
 const SPAWNERS = new Set(["spawn", "spawnSync", "execFile", "execFileSync"]);
