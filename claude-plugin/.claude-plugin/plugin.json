@@ -1,6 +1,6 @@
 {
   "name": "winproof",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Checks every JavaScript and TypeScript file Claude writes for code that breaks on Windows, and asks Claude to fix it",
   "author": { "name": "yehonatanshalit", "url": "https://github.com/yehonatanshalit" },
   "homepage": "https://github.com/yehonatanshalit/winproof",

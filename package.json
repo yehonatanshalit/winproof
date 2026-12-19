@@ -1,6 +1,6 @@
 {
   "name": "winproof",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Find and fix Node.js code that silently breaks on Windows. Zero-config CLI, Claude Code plugin, GitHub Action and ESLint plugin.",
   "type": "module",
   "exports": {

@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Much faster on large projects: files in which no rule can find anything are no longer parsed, and the
-  rest is checked by several workers. The results are the same.
+  rest is checked by several workers. Backstage (8,000 files) went from 23 to 4 seconds, and Qwen Code
+  (17,000 files) from 184 to 42. The results are the same.
 - In a folder that is not a git repository, every `package.json` is checked, not only the first one, and the
   number of checked files is right.
 
