@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -96,6 +96,22 @@ describe("--since", () => {
     const found = JSON.parse(run(dir, "--since", "main").stdout).map((f) => `${f.file}:${f.line}`);
     assert.deepEqual(found.sort(), ["src/both.mjs:4", "src/new.mjs:1"]);
     assert.equal(JSON.parse(run(dir).stdout).length, 4);
+  });
+
+  it("works when the folder is reached through another name", (t) => {
+    const dir = project({ "real/a.mjs": "export const x = 1;\n" });
+    const real = path.join(dir, "real");
+    git(real, "init", "-b", "main");
+    git(real, "add", ".");
+    git(real, "commit", "-m", "x");
+    writeFileSync(path.join(real, "a.mjs"), BROKEN);
+    const link = path.join(dir, "link");
+    try {
+      symlinkSync(real, link, "junction"); // no special rights needed on Windows
+    } catch (error) {
+      return t.skip(error.code);
+    }
+    assert.equal(JSON.parse(run(link, "--since", "main").stdout).length, 1);
   });
 
   it("explains a ref that does not exist", () => {

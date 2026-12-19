@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { ESLint } from "eslint";
 import plugin from "./index.js";
@@ -231,9 +231,17 @@ function git(args, cwd) {
   });
 }
 
-/** One spelling for a path, so that git's and Node's agree on Windows (slashes, drive letter case). */
+/**
+ * One spelling for a path, so that git's and Node's agree: links are followed, and on Windows the short
+ * form (C:\\Users\\RUNNER~1) is expanded and the case is ignored.
+ */
 function normalize(file) {
-  const full = path.resolve(file);
+  let full = path.resolve(file);
+  try {
+    full = realpathSync.native(full);
+  } catch {
+    // a deleted file
+  }
   return process.platform === "win32" ? full.toLowerCase() : full;
 }
 
