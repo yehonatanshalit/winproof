@@ -123,7 +123,9 @@ export default {
     }
 
     function isWindowsOnly(node) {
-      return sourceCode.getAncestors(node).some((a) => a.type === "IfStatement" && mentionsPlatform(a.test, sourceCode));
+      return sourceCode
+        .getAncestors(node)
+        .some((a) => a.type === "IfStatement" && mentionsPlatform(a.test, sourceCode));
     }
 
     /** Someone thought about it: the arguments, or the function around the call, mention quoting or escaping. */
@@ -132,7 +134,9 @@ export default {
       if (args.type === "Identifier") {
         const writes = findVariable(args, sourceCode)?.references.filter((r) => r.isWrite()) ?? [];
         for (const { identifier } of writes) {
-          const block = sourceCode.getAncestors(identifier).findLast((a) => /^(?:BlockStatement|VariableDeclaration)$/.test(a.type));
+          const block = sourceCode
+            .getAncestors(identifier)
+            .findLast((a) => /^(?:BlockStatement|VariableDeclaration)$/.test(a.type));
           if (block && ESCAPES.test(sourceCode.getText(block))) return true;
         }
       }

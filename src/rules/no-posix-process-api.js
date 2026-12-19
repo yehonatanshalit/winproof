@@ -1,6 +1,8 @@
 import { isInsidePlatformCheck, propertyName } from "../utils/ast.js";
 
-const FUNCTIONS = new Set("getuid geteuid getgid getegid getgroups setuid seteuid setgid setegid setgroups initgroups".split(" "));
+const FUNCTIONS = new Set(
+  "getuid geteuid getgid getegid getgroups setuid seteuid setgid setegid setgroups initgroups".split(" "),
+);
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -14,7 +16,8 @@ export default {
     fixable: "code",
     schema: [],
     messages: {
-      missing: "process.{{name}} does not exist on Windows, so this throws a TypeError there. Use process.{{name}}?.().",
+      missing:
+        "process.{{name}} does not exist on Windows, so this throws a TypeError there. Use process.{{name}}?.().",
     },
   },
   create(context) {

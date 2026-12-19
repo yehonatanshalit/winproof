@@ -3,6 +3,7 @@ import noColonInFilename from "./rules/no-colon-in-filename.js";
 import noColonInPathList from "./rules/no-colon-in-path-list.js";
 import noDevNull from "./rules/no-dev-null.js";
 import noFileUrlMainGuard from "./rules/no-file-url-main-guard.js";
+import noFolderPrefixCheck from "./rules/no-folder-prefix-check.js";
 import noImportAbsolutePath from "./rules/no-import-absolute-path.js";
 import noKillProcessGroup from "./rules/no-kill-process-group.js";
 import noNativePathInCode from "./rules/no-native-path-in-code.js";
@@ -37,6 +38,7 @@ const rules = {
   "no-posix-process-api": noPosixProcessApi,
   "no-unescaped-shell-args": noUnescapedShellArgs,
   "no-powershell-interpolation": noPowershellInterpolation,
+  "no-folder-prefix-check": noFolderPrefixCheck,
   "no-slash-only-path-check": noSlashOnlyPathCheck,
   "no-native-path-in-glob": noNativePathInGlob,
   "no-native-path-in-code": noNativePathInCode,

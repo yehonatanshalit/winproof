@@ -165,7 +165,8 @@ function watchFileNames() {
   };
   const writes = (args, fn) => {
     const flags = args[1];
-    if (typeof flags === "string" ? /[wa]/.test(flags) : Number.isInteger(flags) && (flags & 3) !== 0) name(0)(args, fn);
+    if (typeof flags === "string" ? /[wa]/.test(flags) : Number.isInteger(flags) && (flags & 3) !== 0)
+      name(0)(args, fn);
   };
   for (const api of [fs, fs.promises]) {
     const sync = api === fs ? ["", "Sync"] : [""];

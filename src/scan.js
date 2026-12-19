@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,8 @@ const DEVELOPER_CODE =
   /(?:^|\/)(?:scripts?|tools?|build|ci|internal|examples?|playground|www|docs|website|\.[\w-]+)\/|(?:^|\/)[\w.-]+\.config\.[cm]?[jt]s$/i;
 
 // Instructions for AI agents, which are often a link to another file.
-const AGENT_FILE = /(?:^|\/)(?:(?:CLAUDE|AGENTS|GEMINI)\.md|\.(?:claude|cursor|agents|codex|gemini)(?:\/|$))|copilot-instructions\.md$/;
+const AGENT_FILE =
+  /(?:^|\/)(?:(?:CLAUDE|AGENTS|GEMINI)\.md|\.(?:claude|cursor|agents|codex|gemini)(?:\/|$))|copilot-instructions\.md$/;
 
 // sandbox/macos/args.ts, open.linux.js: named after the one system it is for.
 const ONE_PLATFORM = /(?:^|[\\/.-])(?:linux|macos|darwin|posix|unix)(?:[\\/]|\.[cm]?[jt]sx?$)/i;
@@ -48,7 +49,7 @@ const ONE_PLATFORM = /(?:^|[\\/.-])(?:linux|macos|darwin|posix|unix)(?:[\\/]|\.[
  */
 export async function scan(targets, { fix = false, tests = false, since, workers } = {}) {
   const roots = targets.map((target) => path.resolve(target));
-  const changed = since === undefined ? null : changedLines(since, roots[0]);
+  let changed = since === undefined ? null : changedLines(since, roots[0]);
 
   // A test file that was named on the command line is wanted.
   const isHidden = (file) =>
@@ -79,18 +80,36 @@ export async function scan(targets, { fix = false, tests = false, since, workers
 
   // Parse everything as ES modules first; files that only parse as CommonJS get a second pass.
   workers ??= size >= PARALLEL_FROM ? DEFAULT_WORKERS : 1;
-  // With `since`, only the changed lines are rewritten: the rest of an old file is not part of the change.
-  const only = fix && changed ? (file, message) => isWanted(file, message.line) : undefined;
-  let results = await lint(files, { sourceType: "module", fix, only, roots, workers: only ? 1 : workers });
+  let results = await lint(files, { sourceType: "module", fix: fix && !changed, roots, workers });
   const retry = results.filter(isParseFailure).map((r) => r.filePath);
+  const isCommonJs = new Set(retry);
   if (retry.length > 0) {
     const again = new Map(
-      (await lint(retry, { sourceType: "commonjs", fix, only, roots, workers: 1 })).map((r) => [r.filePath, r]),
+      (await lint(retry, { sourceType: "commonjs", fix: fix && !changed, roots, workers: 1 })).map((r) => [
+        r.filePath,
+        r,
+      ]),
     );
     results = results.map((r) => again.get(r.filePath) ?? r);
   }
   let fixed = 0;
-  if (fix) {
+  if (fix && changed) {
+    // Only the changed lines are rewritten: the rest of an old file is not part of the change. A fix can add
+    // an import and move the lines, so after each round git is asked again which lines are new.
+    const rewritten = new Set();
+    for (let round = 0; round < 10; round++) {
+      const open = results.filter((r) => !isHidden(r.filePath) && applyFixes(r, (line) => isWanted(r.filePath, line)));
+      if (open.length === 0) break;
+      changed = changedLines(since, roots[0]);
+      for (const { filePath: file } of open) {
+        rewritten.add(file);
+        const sourceType = isCommonJs.has(file) ? "commonjs" : "module";
+        const [next] = await lint([file], { sourceType, fix: false, roots, workers: 1 });
+        results = results.map((r) => (r.filePath === file ? next : r));
+      }
+    }
+    fixed = rewritten.size;
+  } else if (fix) {
     const write = results.filter((r) => r.output !== undefined && !isHidden(r.filePath));
     await ESLint.outputFixes(write);
     fixed = write.length;
@@ -111,7 +130,12 @@ export async function scan(targets, { fix = false, tests = false, since, workers
   const unsafe = [];
   for (const root of roots) unsafe.push(...checkRepository(root, changed));
   // Nobody can clone the repository when one of these is in it, so a test folder is no excuse.
-  found.push(...unsafe.map((u) => ({ ...finding(u.path, u.rule, { line: 1, column: 1, message: u.message }, false), always: u.certain })));
+  found.push(
+    ...unsafe.map((u) => ({
+      ...finding(u.path, u.rule, { line: 1, column: 1, message: u.message }, false),
+      always: u.certain,
+    })),
+  );
   const order = (f) => (f.security ? 0 : 1) + (f.developer ? 2 : 0);
   const findings = found
     .filter((f) => f.always || !isHidden(f.path))
@@ -126,10 +150,41 @@ export async function scan(targets, { fix = false, tests = false, since, workers
   };
 }
 
+/** Writes the fixes of one result that do not overlap. Returns false when there are none. */
+function applyFixes(result, isWantedLine) {
+  const fixes = result.messages
+    .filter((m) => m.fix && isWantedLine(m.line))
+    .map((m) => m.fix)
+    .sort((a, b) => a.range[0] - b.range[0]);
+  if (fixes.length === 0) return false;
+  const text = readFileSync(result.filePath, "utf8");
+  // ESLint counts from after the byte order mark.
+  const offset = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+  let output = "";
+  let end = 0;
+  for (const { range, text: replacement } of fixes) {
+    if (range[0] + offset < end) continue;
+    output += text.slice(end, range[0] + offset) + replacement;
+    end = range[1] + offset;
+  }
+  writeFileSync(result.filePath, output + text.slice(end));
+  return true;
+}
+
 function finding(file, rule, { line, column, message }, fixable) {
   const name = toSlashes(path.relative(process.cwd(), file));
   const security = Boolean(rules[rule]?.meta.docs.security);
-  return { path: file, file: name, line, column, rule, message, fixable, security, developer: DEVELOPER_CODE.test(name) };
+  return {
+    path: file,
+    file: name,
+    line,
+    column,
+    rule,
+    message,
+    fixable,
+    security,
+    developer: DEVELOPER_CODE.test(name),
+  };
 }
 
 /** The line of a finding, or null for a finding about the file itself. */
@@ -158,7 +213,12 @@ function checkRepository(root, changed) {
   const shown = links.filter((file) => isNew(file) && !TEST_CODE.test(file) && !isIgnored(file));
   shown.sort((a, b) => AGENT_FILE.test(b) - AGENT_FILE.test(a));
   if (shown.length > 0) {
-    found.push({ path: shown[0], rule: LINK_RULE, message: linkMessage(shown, AGENT_FILE.test(shown[0])), certain: false });
+    found.push({
+      path: shown[0],
+      rule: LINK_RULE,
+      message: linkMessage(shown, AGENT_FILE.test(shown[0])),
+      certain: false,
+    });
   }
   return found.map((f) => ({ ...f, path: path.join(root, f.path) }));
 }
@@ -176,7 +236,7 @@ async function lint(files, { roots, ...options }) {
   return results;
 }
 
-async function lintIn(cwd, files, { sourceType, fix, only, workers }) {
+async function lintIn(cwd, files, { sourceType, fix, workers }) {
   if (workers > 1) {
     // Workers load the configuration from a file, because a plugin cannot be sent to them.
     const overrideConfigFile = fileURLToPath(new URL("./eslint-config-file.js", import.meta.url));
@@ -187,13 +247,7 @@ async function lintIn(cwd, files, { sourceType, fix, only, workers }) {
   // Loading the TypeScript parser takes most of the start-up time, so skip it for plain JavaScript files.
   const typescript = files.some((file) => /\.(?:[cm]?ts|tsx)$/.test(file));
   const overrideConfig = await eslintConfig({ sourceType, typescript });
-  const options = { cwd, overrideConfigFile: true, overrideConfig };
-  if (!only) return new ESLint({ ...options, fix }).lintFiles(files);
-  const results = [];
-  for (const file of files) {
-    results.push(...(await new ESLint({ ...options, fix: (message) => only(file, message) }).lintFiles([file])));
-  }
-  return results;
+  return new ESLint({ cwd, fix, overrideConfigFile: true, overrideConfig }).lintFiles(files);
 }
 
 /** On a busy computer ESLint advises to change its concurrency setting, which people who run winproof don't have. */

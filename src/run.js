@@ -46,7 +46,11 @@ export async function run(command, onFinding = () => {}) {
   };
 
   try {
-    const env = { ...process.env, WINPROOF_LOG: log, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${PRELOAD}` };
+    const env = {
+      ...process.env,
+      WINPROOF_LOG: log,
+      NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import ${PRELOAD}`,
+    };
     const child = spawn(command[0], command.slice(1), { stdio: "inherit", env });
     const ended = new Promise((resolve, reject) => {
       child.on("error", reject);
@@ -92,7 +96,8 @@ const MESSAGES = {
     `${fn}() fails with EPERM for ordinary users on Windows. For a folder pass 'junction' as the type, for a file copy it when linking fails.`,
   socket: ({ name }) => `Windows cannot listen on '${name}' (EACCES). Use '\\\\.\\pipe\\<name>' there.`,
   "process-group": () => "Windows has no process groups: kill() with a negative pid throws ESRCH.",
-  "posix-process": ({ fn }) => `process.${fn} does not exist on Windows, so this throws a TypeError. Use process.${fn}?.().`,
+  "posix-process": ({ fn }) =>
+    `process.${fn} does not exist on Windows, so this throws a TypeError. Use process.${fn}?.().`,
 };
 
 function describe(call) {
@@ -131,7 +136,11 @@ function isOptional(node, sourceCode) {
   const name = `process.${propertyName(node.callee)}`;
   return sourceCode.getAncestors(node).some((a) => {
     const test = a.type === "LogicalExpression" ? a.left : a.test;
-    return test && sourceCode.getText(test).includes(name) && !(test.range[0] <= node.range[0] && node.range[1] <= test.range[1]);
+    return (
+      test &&
+      sourceCode.getText(test).includes(name) &&
+      !(test.range[0] <= node.range[0] && node.range[1] <= test.range[1])
+    );
   });
 }
 
@@ -146,7 +155,11 @@ async function parse(file) {
   for (const sourceType of ["module", "commonjs"]) {
     const linter = new Linter();
     const config = await eslintConfig({ sourceType, typescript });
-    const messages = linter.verify(text, config.map((c) => ({ ...c, rules: {} })), { filename: `file${path.extname(file)}` });
+    const messages = linter.verify(
+      text,
+      config.map((c) => ({ ...c, rules: {} })),
+      { filename: `file${path.extname(file)}` },
+    );
     if (!messages.some((m) => m.fatal)) return linter.getSourceCode();
   }
   return null;

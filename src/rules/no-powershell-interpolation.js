@@ -5,7 +5,8 @@ const POWERSHELL = /(?:^|[\\/"'\s])(?:powershell|pwsh)(?:\.exe)?(?=$|["'\s])/i;
 const HELPER = /^(?:run|exec|execute|invoke|call)?_?(?:power_?shell|pwsh)(?:_?(?:command|script|sync|async))?$/i;
 const ESCAPES = /quot|escap|sanit|encod|base64|(["`])''\1|'\\'\\''/i;
 // Numbers cannot end a string, and a whole command is a script on purpose. Only the name tells which it is.
-const HARMLESS = /(?:^|\b|_)(?:p?pid|port|count|timeout|m?s(?:ecs?)?|seconds|width|height|size|index|id|x|y|command|cmd|script|code)$|(?:Pid|Port|Count|Ms|Seconds|Index|Command|Cmd|Script|Code)$/;
+const HARMLESS =
+  /(?:^|\b|_)(?:p?pid|port|count|timeout|m?s(?:ecs?)?|seconds|width|height|size|index|id|x|y|command|cmd|script|code)$|(?:Pid|Port|Count|Ms|Seconds|Index|Command|Cmd|Script|Code)$/;
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -45,7 +46,8 @@ export default {
       if (!first) return [];
       if (fn === "exec" || fn === "execSync") {
         const command = resolveConst(first, sourceCode);
-        const start = command.type === "TemplateLiteral" ? command.quasis[0].value.cooked : staticString(leftmost(command));
+        const start =
+          command.type === "TemplateLiteral" ? command.quasis[0].value.cooked : staticString(leftmost(command));
         return start && /^\s*"?[^"\s]*(?:powershell|pwsh)/i.test(start) && POWERSHELL.test(start) ? [command] : [];
       }
       if (fn) {
@@ -74,7 +76,8 @@ export default {
       }
       if (node.type !== "TemplateLiteral") return null;
       // Get-Process -Id ${ids.join(",")}
-      const isNumber = (i) => /-\w*(?:id|first|last|seconds|milliseconds|depth|port)\s*$/i.test(node.quasis[i].value.cooked);
+      const isNumber = (i) =>
+        /-\w*(?:id|first|last|seconds|milliseconds|depth|port)\s*$/i.test(node.quasis[i].value.cooked);
       return node.expressions.find((e, i) => !isNumber(i) && isUnsafe(e)) ?? null;
     }
 

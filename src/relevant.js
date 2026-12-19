@@ -60,6 +60,7 @@ export const canReport = {
     any(/["'`](?:\.\.)?\/(?:\.\.)?["'`]/, /\\\/[^\n]{0,20}\/[a-z]*\.test\b/),
     /\b(?:includes|indexOf|startsWith|search|test)\b/,
   ),
+  "no-folder-prefix-check": all(PATH_MODULE, /![^\n]*\bstartsWith\b|!\s*\w[^;]{0,200}\bstartsWith\b/),
   "no-native-path-in-glob": all(/["'`](?:glob|fast-glob|globby|tinyglobby)["'`]/, NATIVE_PATH),
   "no-native-path-in-code": all(NATIVE_PATH, /\b(?:from|import|require(?:\.resolve)?)\s*\(?\s*\\?["'`]\$\{/),
   "no-slash-as-absolute-path": all(PATH_MODULE, /["'`]\/["'`]/, /\bjoin\b/, /\bstartsWith\b|\[\s*0\s*\]|\bcharAt\b/),

@@ -11,7 +11,8 @@ const path = 'import path from "node:path";\n';
 esm.run("no-native-path-in-glob", glob, {
   valid: [
     path + 'import { glob } from "glob"; export const f = (dir) => glob("**/*.js", { cwd: dir });',
-    path + 'import { glob } from "glob"; export const f = (dir) => glob(path.join(dir, "**/*.js"), { windowsPathsNoEscape: true });',
+    path +
+      'import { glob } from "glob"; export const f = (dir) => glob(path.join(dir, "**/*.js"), { windowsPathsNoEscape: true });',
     path + 'import { glob } from "glob"; export const f = (dir) => glob(path.posix.join(dir, "**/*.js"));',
     path + 'import fg from "fast-glob"; export const f = (dir) => fg(fg.convertPathToPattern(dir) + "/**/*.js");',
     // Node's own glob accepts both.
@@ -24,7 +25,8 @@ esm.run("no-native-path-in-glob", glob, {
       errors: [{ messageId: "glob", data: { module: "glob" } }],
     },
     {
-      code: path + 'import fg from "fast-glob"; export const f = (dir) => fg.sync([path.join(dir, "*.css"), "src/*.js"]);',
+      code:
+        path + 'import fg from "fast-glob"; export const f = (dir) => fg.sync([path.join(dir, "*.css"), "src/*.js"]);',
       errors: [{ messageId: "glob", data: { module: "fast-glob" } }],
     },
     {
@@ -52,8 +54,14 @@ esm.run("no-native-path-in-code", code, {
     'export const f = (name) => `import x from "${name}";`;',
   ],
   invalid: [
-    { code: path + 'const file = path.resolve("a.js"); export default `import x from "${file}";`;', errors: [{ messageId: "code" }] },
-    { code: path + 'export const f = (a, b) => `export * from \'${path.relative(a, b)}\';`;', errors: [{ messageId: "code" }] },
+    {
+      code: path + 'const file = path.resolve("a.js"); export default `import x from "${file}";`;',
+      errors: [{ messageId: "code" }],
+    },
+    {
+      code: path + "export const f = (a, b) => `export * from '${path.relative(a, b)}';`;",
+      errors: [{ messageId: "code" }],
+    },
     { code: 'export default `module.exports = require("${process.cwd()}/a.js");`;', errors: [{ messageId: "code" }] },
   ],
 });
@@ -125,7 +133,10 @@ esm.run("no-symlink-without-fallback", symlink, {
     'import fs from "node:fs"; export function f(a, b) { if (process.platform !== "win32") fs.symlinkSync(a, b); }',
   ],
   invalid: [
-    { code: 'import fs from "node:fs"; export const f = (a, b) => fs.symlinkSync(a, b);', errors: [{ messageId: "symlink" }] },
+    {
+      code: 'import fs from "node:fs"; export const f = (a, b) => fs.symlinkSync(a, b);',
+      errors: [{ messageId: "symlink" }],
+    },
     {
       code: 'import { symlink } from "node:fs/promises"; export const f = async (a, b) => { await symlink(a, b, "dir"); };',
       errors: [{ messageId: "symlink" }],
@@ -143,7 +154,11 @@ esm.run("no-posix-process-api", posixProcess, {
     "try { process.getuid(); } catch {}",
   ],
   invalid: [
-    { code: "const root = process.getuid() === 0;", output: "const root = process.getuid?.() === 0;", errors: [{ messageId: "missing" }] },
+    {
+      code: "const root = process.getuid() === 0;",
+      output: "const root = process.getuid?.() === 0;",
+      errors: [{ messageId: "missing" }],
+    },
     { code: 'process.setuid("nobody");', errors: [{ messageId: "missing", data: { name: "setuid" } }] },
   ],
 });

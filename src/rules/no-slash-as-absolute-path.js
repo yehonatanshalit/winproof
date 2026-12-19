@@ -66,7 +66,8 @@ export default {
         const isTest = propertyName(node.callee) === "startsWith" && staticString(node.arguments[0]) === "/";
         return isTest ? node.callee.object : null;
       }
-      if (node.type !== "BinaryExpression" || !/^===?$/.test(node.operator) || staticString(node.right) !== "/") return null;
+      if (node.type !== "BinaryExpression" || !/^===?$/.test(node.operator) || staticString(node.right) !== "/")
+        return null;
       const left = node.left;
       if (left.type === "MemberExpression" && left.computed && left.property.value === 0) return left.object;
       if (left.type === "CallExpression" && propertyName(left.callee) === "charAt" && left.arguments[0]?.value === 0) {

@@ -14,7 +14,8 @@ import { useBuiltin } from "../utils/imports.js";
 
 const SEARCH = new Set(["includes", "indexOf", "startsWith", "search"]);
 // Signs that the code knows about the other separator, or allows only certain characters.
-const KNOWS_WINDOWS = /\\\\|\bsep\b|\bwin32\b|\bposix\b|\bbasename\b|\brelative\s*\(|toPosix|slash\s*\(|normalizePath|\^\[(?!\^)/;
+const KNOWS_WINDOWS =
+  /\\\\|\bsep\b|\bwin32\b|\bposix\b|\bbasename\b|\brelative\s*\(|toPosix|slash\s*\(|normalizePath|\^\[(?!\^)/;
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -97,8 +98,7 @@ export default {
       const around = enclosingFunction(node, sourceCode);
       if (around === sourceCode.ast || KNOWS_WINDOWS.test(sourceCode.getText(around))) return;
       const seen = new Set([variable]);
-      const reaches =
-        flowsToPath(variable, seen, 3) || resultsOf(around).some((v) => flowsToPath(v, seen, 3));
+      const reaches = flowsToPath(variable, seen, 3) || resultsOf(around).some((v) => flowsToPath(v, seen, 3));
       if (reaches) context.report({ node, messageId: "input", data: { name: sourceCode.getText(value) } });
     }
 

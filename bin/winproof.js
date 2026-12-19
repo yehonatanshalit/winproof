@@ -89,7 +89,10 @@ async function runCommand(command) {
       ? "\nwinproof: saw no call that fails on Windows. Code that did not run was not checked.\n"
       : `\nwinproof: ${count} ${count === 1 ? "call" : "calls"} in this run would fail on Windows:\n${findings.map((f) => `  ${f.file}:${f.line}  ${f.message.split(". ")[0]}\n`).join("")}`,
   );
-  if (handled > 0) process.stderr.write(`winproof: ${handled} more ${handled === 1 ? "is" : "are"} in code that has its own way for Windows.\n`);
+  if (handled > 0)
+    process.stderr.write(
+      `winproof: ${handled} more ${handled === 1 ? "is" : "are"} in code that has its own way for Windows.\n`,
+    );
   if (process.env.GITHUB_ACTIONS === "true") annotate(findings.map((f) => ({ ...f, rule: f.kind })));
   return code || (count > 0 ? 1 : 0);
 }

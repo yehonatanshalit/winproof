@@ -1,4 +1,12 @@
-import { findVariable, isInsidePlatformCheck, isNativePath, pathFunction, propertyName, resolveConst, staticString } from "../utils/ast.js";
+import {
+  findVariable,
+  isInsidePlatformCheck,
+  isNativePath,
+  pathFunction,
+  propertyName,
+  resolveConst,
+  staticString,
+} from "../utils/ast.js";
 
 // In the patterns of these packages '\' escapes the next character, on every system.
 const PACKAGES = new Set(["glob", "fast-glob", "globby", "tinyglobby"]);
@@ -63,14 +71,23 @@ export default {
         return !/path\.posix|\bposix\b/.test(sourceCode.getText(node.callee)) && node.arguments.some(hasMagic);
       }
       if (node.type === "TemplateLiteral") {
-        return node.quasis.some((q) => MAGIC.test(q.value.cooked ?? "")) && node.expressions.some((e) => isNativePath(e, sourceCode));
+        return (
+          node.quasis.some((q) => MAGIC.test(q.value.cooked ?? "")) &&
+          node.expressions.some((e) => isNativePath(e, sourceCode))
+        );
       }
-      return node.type === "BinaryExpression" && node.operator === "+" && isNativePath(node.left, sourceCode) && hasMagic(node.right);
+      return (
+        node.type === "BinaryExpression" &&
+        node.operator === "+" &&
+        isNativePath(node.left, sourceCode) &&
+        hasMagic(node.right)
+      );
     }
 
     function hasMagic(node) {
       const value = resolveConst(node, sourceCode);
-      const text = value.type === "TemplateLiteral" ? value.quasis.map((q) => q.value.cooked).join("") : staticString(value);
+      const text =
+        value.type === "TemplateLiteral" ? value.quasis.map((q) => q.value.cooked).join("") : staticString(value);
       return text !== null && MAGIC.test(text);
     }
   },
