@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0
+
+- **`winproof run <command>`** watches a program while it runs, on any system, and reports calls that would fail on Windows.
+- **Security rules**, for holes that are often only there on Windows: `no-unescaped-shell-args`,
+  `no-powershell-interpolation`, `no-slash-only-path-check`, `no-folder-prefix-check`.
+- **Names in the git repository**: `portable-file-names` finds files that break `git clone` on Windows, and
+  `no-tracked-symlink` finds links that become text files there, such as a `CLAUDE.md` that links to `AGENTS.md`.
+- Six more rules: `no-native-path-in-glob`, `no-native-path-in-code`, `no-slash-as-absolute-path`, `no-colon-in-path-list`,
+  `no-symlink-without-fallback`, `no-posix-process-api`.
+- The report shows security first, then code that users run, then your own scripts, and explains each rule once.
+- **Changed advice:** the message about `npm` and other `.cmd` files no longer suggests `shell: true`. With a shell Node does not
+  quote the arguments, which can be a command injection. It also names the version of cross-spawn that is safe (7.1.1).
+- Functions wrapped in `promisify()` are followed, and so is the code that TypeScript makes of imports.
+- Fixed: `--fix --since` also rewrote lines that were not changed.
+- `--json` has three new fields: `code`, `security` and `developer` (a script or setting, not something users run).
+
 ## 0.2.1
 
 - Much faster on large projects: files in which no rule can find anything are no longer parsed, and the

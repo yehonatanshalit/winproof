@@ -1,29 +1,71 @@
 # winproof
 
-**Finds Node.js code that silently breaks on Windows, and stops your AI agent from writing more of it.**
+**Finds Node.js bugs and security holes that only exist on Windows, while you work on a Mac or Linux.**
 
-You work on a Mac. CI runs on Linux. Then someone starts your CLI or MCP server on Windows and
-nothing happens: no error, exit code 0. winproof finds the lines that cause this by reading the code,
-on any system, in seconds.
+You work on a Mac. CI runs on Linux. Then someone starts your CLI or MCP server on Windows, and nothing
+happens: no error, exit code 0. Or a path check that stops `../` lets `..\` through. winproof finds these in two ways:
+
+```sh
+npx winproof                # reads your code
+npx winproof run npm test   # watches your program while it runs
+```
 
 ```console
 $ npx winproof
 
+Security (1)
+
+src/server.mjs
+  18:7  no-slash-only-path-check (fixable)
+    if (relative.startsWith("../")) throw new Error("outside");
+    On Windows this path has '\' in it, so it never starts with '../', and a path outside the folder passes this check. ...
+
+Code that users run (1)
+
 src/cli.mjs
   41:5  no-file-url-main-guard (fixable)
-    This main-module check is never true on Windows, nor when the path has a space or goes through a
-    symlink (npm bin links, macOS /tmp): `file://` + a path is not the module URL. ...
+    if (import.meta.url === `file://${process.argv[1]}`) {
+    This main-module check is never true on Windows ...
 
-src/install.mjs
-  12:3  no-spawn-shim-without-shell
-    On Windows 'npm' is a .cmd shim, not an executable: spawnSync() without a shell fails with ENOENT. ...
-
-2 problems in 2 files, 1 fixable with --fix.
+2 problems in 2 files, 2 fixable with --fix.
 ```
 
 It found [a bug in AWS's Device Farm action](https://github.com/aws-actions/aws-devicefarm-mobile-device-testing/pull/89):
 on Windows runners the action did nothing and still reported success.
 [Fixed in v3.4](https://github.com/aws-actions/aws-devicefarm-mobile-device-testing/releases/tag/v3.4).
+
+## Watch it while it runs
+
+Some problems cannot be seen in the code: the name of a program comes from a setting, a file is named after the time.
+`winproof run` starts any command on macOS or Linux, looks at what its Node processes really do, and tells you at once when
+a call would fail on Windows:
+
+```console
+$ npx winproof run npm test
+
+winproof: src/report.js:31 would fail on Windows
+  Windows cannot have a file or folder named 'run-2026-12-20T09:14:02.log': ':' is not allowed in a name.
+
+winproof: src/install.js:12 would fail on Windows
+  'npm' is a script here. On Windows it is a .cmd file, and spawn() fails with ENOENT. ...
+```
+
+It watches `child_process`, the names of files that are written, symbolic links, sockets, signals to process groups and
+`process.getuid()`. Every call is passed on unchanged, and the exit code is the one of your command, or 1 when the command
+succeeds and problems were found. Before it reports something, it reads the code at that place and stays quiet if there is already a
+`process.platform` check around it.
+
+It cannot see code that does not run, or that only runs on Windows. It makes problems visible earlier. It does not
+replace a test on Windows.
+
+## Can people on Windows even clone it?
+
+winproof also looks at the names in your git repository, in any language. One file called `aux.ts` or `what?.md`, and
+`git clone` on Windows leaves an empty folder.
+
+And symbolic links: if `CLAUDE.md` is a link to `AGENTS.md`, Git for Windows writes a file with the text `AGENTS.md` in it, and
+that is all your AI agent gets to read. We looked at 130 popular repositories in December 2026: **27 of them keep instructions
+or skills for AI agents behind such links.** The fix is one line: write `@AGENTS.md` in `CLAUDE.md`.
 
 ## With Claude Code
 
@@ -32,7 +74,7 @@ on Windows runners the action did nothing and still reported success.
 ```
 
 From then on every JavaScript, TypeScript and `package.json` file that Claude writes is checked right
-away, and Claude fixes what is found before it goes on. This is a real session, with a
+away, and Claude is told what was found before it goes on. This is a real session, with a
 request that says nothing about Windows:
 
 ```console
@@ -40,7 +82,7 @@ request that says nothing about Windows:
   and then loads ./app.config.js and prints its default export.
 
 ● Write(setup.mjs)
-  ⎿ winproof: this code does not work on Windows (setup.mjs).
+  ⎿ winproof: found problems in the code you just wrote (setup.mjs).
     - line 25, no-spawn-shim-without-shell: On Windows 'npm' is a .cmd shim, not an executable ...
 
 ● Edit(setup.mjs)
@@ -59,7 +101,8 @@ bug to OpenAI Codex and asked for a code review:
 | "Review this file for bugs."                                               | 12 of 13                             |
 | "**I work on a Mac and our CI runs on Linux.** Review this file for bugs." | 0 of 13                              |
 
-Claude Sonnet 5.5 named 8 of 13 with the second prompt. [Prompts, files, every answer and the limits
+With the second prompt Codex did point at the same line in 7 of the 13 files, for another reason (a space in the path).
+Claude Sonnet 5.5 named the Windows bug in 8 of 13. [Prompts, files, every answer and the limits
 of this test](bench/README.md). A linter gives the same answer every time, and costs nothing to run on the
 whole repository.
 
@@ -109,6 +152,23 @@ if (isMainModule()) {
 }
 ```
 
+## Security
+
+Some holes are only there on Windows, and they get past tests and reviews on other systems. In 2026 such holes were fixed in
+[Next.js](https://github.com/advisories/GHSA-p293-qw3h-jr36), [Hono](https://github.com/advisories/GHSA-wwfh-h76j-fc44),
+[pnpm](https://github.com/advisories/GHSA-6x96-7vc8-cm3p) and
+[cross-spawn](https://github.com/advisories/GHSA-ghv9-86vm-4v8m), among others. winproof looks for four patterns that lead to them:
+
+| Rule                                                                     | Catches                                                       | Fix                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------- | ----------------------- |
+| [no-unescaped-shell-args](docs/rules/no-unescaped-shell-args.md)         | `spawn("npm", args, { shell: process.platform === "win32" })` | Reported                |
+| [no-powershell-interpolation](docs/rules/no-powershell-interpolation.md) | `` `Expand-Archive '${file}'` ``                              | Reported                |
+| [no-slash-only-path-check](docs/rules/no-slash-only-path-check.md)       | `path.relative(root, file).startsWith("../")`                 | Automatic for this form |
+| [no-folder-prefix-check](docs/rules/no-folder-prefix-check.md)           | `path.join(root, name).startsWith(root)`, on every system     | Reported                |
+
+**This is not a security audit.** We ran the rules on 28 real vulnerabilities of this kind and they point at 6. The other 22 need an
+understanding of what the code is for. [All results](bench/security.md), also the misses.
+
 ## Rules
 
 | Rule                                                                            | Catches                                                                                          | Fix                     |
@@ -125,12 +185,21 @@ if (isMainModule()) {
 | [no-colon-in-filename](docs/rules/no-colon-in-filename.md)                      | `` `run-${date.toISOString()}.log` ``                                                            | Reported                |
 | [no-posix-only-path](docs/rules/no-posix-only-path.md)                          | `"/tmp/state.json"`, `server.listen("app.sock")`                                                 | Reported                |
 | [no-kill-process-group](docs/rules/no-kill-process-group.md)                    | `process.kill(-child.pid)`                                                                       | Reported                |
+| [no-native-path-in-glob](docs/rules/no-native-path-in-glob.md)                  | `glob(path.join(dir, "**/*.js"))` finds nothing, without an error                                | Reported                |
+| [no-slash-as-absolute-path](docs/rules/no-slash-as-absolute-path.md)            | `file.startsWith("/") ? file : path.join(dir, file)`                                             | Automatic               |
+| [no-colon-in-path-list](docs/rules/no-colon-in-path-list.md)                    | `` `${bin}:${process.env.PATH}` ``                                                               | Automatic               |
+| [no-native-path-in-code](docs/rules/no-native-path-in-code.md)                  | `` `import x from "${path.resolve("x.js")}"` ``                                                  | Reported                |
+| [no-symlink-without-fallback](docs/rules/no-symlink-without-fallback.md)        | `fs.symlinkSync(a, b)` needs administrator rights                                                | Reported                |
+| [no-posix-process-api](docs/rules/no-posix-process-api.md)                      | `process.getuid()`                                                                               | Automatic               |
+| [portable-file-names](docs/rules/portable-file-names.md)                        | `aux.ts`, `a:b.txt`, `README.md` next to `Readme.md` in git                                      | Reported                |
+| [no-tracked-symlink](docs/rules/portable-file-names.md#no-tracked-symlink)      | Symbolic links in git                                                                            | Reported                |
 
-Each failure was reproduced on Windows 11 with Node 24; the page of each rule says how it fails.
+Every kind of failure was reproduced on Windows 11 with Node 24; the page of each rule says how it fails.
 
 winproof tries hard not to cry wolf. Code behind a `process.platform` check is left alone, also when the
-check is in a variable, an early `return`, a lookup table or the only caller of the function. Problems in tests,
-fixtures and benchmarks are counted but not shown. The rules were tuned on 42 popular repositories.
+check is in a variable, an early `return`, a lookup table or the only caller of the function. Security problems come first in the
+report, then code that your users run, then your own scripts. Problems in tests, fixtures and benchmarks are counted but not
+shown. The rules were tuned on 130 popular repositories.
 
 ## Use
 
@@ -143,6 +212,7 @@ npx winproof --fix        # rewrite what can be fixed safely
 npx winproof --since main # only the lines changed on this branch
 npx winproof --tests      # include tests, fixtures and benchmarks
 npx winproof --json       # machine-readable output
+npx winproof run npm test # watch a command while it runs
 ```
 
 In a git repository the CLI scans tracked and untracked files that are not
@@ -189,7 +259,17 @@ export default [
     "winproof/no-posix-shell-command": "error",
     "winproof/no-colon-in-filename": "error",
     "winproof/no-posix-only-path": "error",
-    "winproof/no-kill-process-group": "error"
+    "winproof/no-kill-process-group": "error",
+    "winproof/no-native-path-in-glob": "error",
+    "winproof/no-slash-as-absolute-path": "error",
+    "winproof/no-colon-in-path-list": "error",
+    "winproof/no-native-path-in-code": "error",
+    "winproof/no-symlink-without-fallback": "error",
+    "winproof/no-posix-process-api": "error",
+    "winproof/no-unescaped-shell-args": "error",
+    "winproof/no-powershell-interpolation": "error",
+    "winproof/no-slash-only-path-check": "error",
+    "winproof/no-folder-prefix-check": "error"
   }
 }
 ```

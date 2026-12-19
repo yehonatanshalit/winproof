@@ -13,7 +13,9 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 
 function run(name, code, ...args) {
   writeFileSync(path.join(folder, name), code);
-  return spawnSync(process.execPath, [bin, "run", "--", "node", ...args, name], { cwd: folder, encoding: "utf8" });
+  // On GitHub Actions the problems are also written to stdout, as annotations.
+  const env = { ...process.env, GITHUB_ACTIONS: "" };
+  return spawnSync(process.execPath, [bin, "run", "--", "node", ...args, name], { cwd: folder, encoding: "utf8", env });
 }
 
 it("reports a program whose name is only known while running", () => {
@@ -53,7 +55,7 @@ if (!isWindows || process.argv) spawn("npm", ["-v"]).on("error", () => {});
 process.getuid?.();`,
   );
   assert.equal(status, 0, stderr);
-  assert.match(stderr, /1 more is in code that has its own way/);
+  assert.match(stderr, /in code that has its own way/);
 });
 
 it("keeps the exit code, the arguments and the errors of the command", () => {

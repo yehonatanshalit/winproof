@@ -11,7 +11,9 @@ const bin = fileURLToPath(new URL("../bin/winproof.js", import.meta.url));
 const fixtures = fileURLToPath(new URL("../fixtures", import.meta.url));
 
 function run(args, cwd = fixtures) {
-  return spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8" });
+  // On GitHub Actions every problem is also written as an annotation.
+  const env = { ...process.env, GITHUB_ACTIONS: "" };
+  return spawnSync(process.execPath, [bin, ...args], { cwd, encoding: "utf8", env });
 }
 
 describe("winproof CLI", () => {
