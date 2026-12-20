@@ -1,6 +1,6 @@
 # winproof
 
-**Finds Node.js bugs and security holes that only exist on Windows, while you work on a Mac or Linux.**
+**Finds Node.js code that breaks on Windows, security holes included, while you work on a Mac or Linux.**
 
 You work on a Mac. CI runs on Linux. Then someone starts your CLI or MCP server on Windows, and nothing
 happens: no error, exit code 0. Or a path check that stops `../` lets `..\` through. winproof finds these in two ways:
@@ -61,11 +61,13 @@ replace a test on Windows.
 ## Can people on Windows even clone it?
 
 winproof also looks at the names in your git repository, in any language. One file called `aux.ts` or `what?.md`, and
-`git clone` on Windows leaves an empty folder.
+`git clone` on Windows stops with `invalid path`: the checkout fails.
 
-And symbolic links: if `CLAUDE.md` is a link to `AGENTS.md`, Git for Windows writes a file with the text `AGENTS.md` in it, and
-that is all your AI agent gets to read. We looked at 130 popular repositories in December 2026: **27 of them keep instructions
-or skills for AI agents behind such links.** The fix is one line: write `@AGENTS.md` in `CLAUDE.md`.
+And symbolic links: with the default setting of Git for Windows (`core.symlinks=false`), a link is written as a small text
+file that holds the path of its target. If `CLAUDE.md` is a link to `AGENTS.md`, it contains the text `AGENTS.md`, and that
+is all your AI agent gets to read. We looked at 130 popular repositories in December 2026: **27 of them keep instructions
+or skills for AI agents (CLAUDE.md, AGENTS.md or skills folders) behind such links.** For Claude the fix is one line: write
+`@AGENTS.md` in `CLAUDE.md`. A skills folder has to be a real folder.
 
 ## With Claude Code
 
@@ -74,8 +76,8 @@ or skills for AI agents behind such links.** The fix is one line: write `@AGENTS
 ```
 
 From then on every JavaScript, TypeScript and `package.json` file that Claude writes is checked right
-away, and Claude is told what was found before it goes on. This is a real session (with version 0.2), with a
-request that says nothing about Windows:
+away, and Claude is told what was found before it goes on. This is a real session, with a request that
+says nothing about Windows:
 
 ```console
 > I work on a Mac. Create setup.mjs: a small script that deletes the dist folder, runs npm install,
@@ -84,10 +86,10 @@ request that says nothing about Windows:
 ● Write(setup.mjs)
   ⎿ winproof: this code does not work on Windows (setup.mjs).
     - line 25, no-spawn-shim-without-shell: On Windows 'npm' is a .cmd shim, not an executable ...
-
-● Edit(setup.mjs)
-    shell: process.platform === "win32",
 ```
+
+Claude then fixed the line. (That session used version 0.2. Since 0.3 the message recommends cross-spawn and not a shell,
+which would pass the arguments unquoted.)
 
 Only the lines Claude wrote are checked, so an edit in an old file does not start a cleanup.
 
@@ -116,7 +118,7 @@ whole repository.
 On a pull request it only reports lines that the pull request changes, as annotations on those lines, so you can
 add it to an old project without fixing everything first. Runs on Linux runners.
 
-## The most common bug
+## A common bug
 
 ```js
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -128,7 +130,7 @@ On Windows `process.argv[1]` is `C:\proj\cli.js` and `import.meta.url` is
 `file:///C:/proj/cli.js`, so this is never true and `main()` never runs. The
 program exits 0 with no output. On macOS and Linux it also fails when the path
 contains a space or `#`, or when the file is started through a symlink, such as
-an npm bin link. GitHub code search returns about 118,000 files with this exact
+an npm bin link. GitHub code search returns over 100,000 files with this
 line, many of them MCP servers that people start from Claude Desktop and other
 clients on Windows.
 
