@@ -2,6 +2,8 @@
 
 **Finds Node.js code that breaks on Windows, security holes included, while you work on a Mac or Linux.**
 
+![A repository is cloned on Windows. CLAUDE.md is a symlink, so it contains only the text "AGENTS.md". winproof reports it, the file is changed to "@AGENTS.md", and winproof finds nothing.](https://raw.githubusercontent.com/yehonatanshalit/winproof/main/docs/media/demo.gif)
+
 You work on a Mac. CI runs on Linux. Then someone starts your CLI or MCP server on Windows, and nothing
 happens: no error, exit code 0. Or a path check that stops `../` lets `..\` through. winproof finds these in two ways:
 
