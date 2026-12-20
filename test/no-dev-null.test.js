@@ -12,6 +12,10 @@ esm.run("no-dev-null", rule, {
     "if (process.platform !== 'win32') { fs.openSync('/dev/null', 'w'); }",
     "const map = { '/dev/null': 1 };",
     "import { exec } from 'node:child_process';\nexec('git status', { stdio: 'ignore' });",
+    // Git reads GIT_* variables itself, and Git for Windows understands /dev/null.
+    "execFile('git', args, { env: { ...process.env, GIT_GRAFT_FILE: '/dev/null' } });",
+    "spawnSync('git', ['log'], { env: { 'GIT_CONFIG_GLOBAL': '/dev/null' } });",
+    "process.env.GIT_CONFIG_SYSTEM = '/dev/null';",
     // Not a shell runner we know.
     "run('git status > /dev/null');",
   ],
@@ -25,6 +29,13 @@ esm.run("no-dev-null", rule, {
     {
       code: "import os from 'node:os';\nconst sink = '/dev/null';",
       output: "import os from 'node:os';\nconst sink = os.devNull;",
+      errors: [{ messageId: "path" }],
+    },
+    {
+      // Only GIT_* variables are git's to read.
+      code: "const env = { NULL_FILE: '/dev/null' };",
+      output: `${imp}const env = { NULL_FILE: devNull };`,
+      filename: "file.mjs",
       errors: [{ messageId: "path" }],
     },
     {

@@ -4,6 +4,17 @@ import { useBuiltin } from "../utils/imports.js";
 const SHELL_RUNNERS = new Set(["exec", "execSync"]);
 const REDIRECT = /[<>]\s*\/dev\/null\b/;
 
+/** The static name of a property key or member property, or null. */
+function propertyName(node) {
+  const key = node.type === "MemberExpression" ? node.property : node.key;
+  if (!node.computed && key.type === "Identifier") return key.name;
+  return typeof key.value === "string" ? key.value : null;
+}
+
+function isGitVariable(name) {
+  return typeof name === "string" && name.startsWith("GIT_");
+}
+
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
   meta: {
@@ -40,6 +51,17 @@ export default {
         if (parent.type === "Property" && parent.key === node) return;
         // An argument for another program: git, for one, understands /dev/null on Windows too.
         if (parent.type === "ArrayExpression") return;
+        // A GIT_* variable such as GIT_CONFIG_GLOBAL or GIT_GRAFT_FILE: git reads it, and Git for Windows
+        // maps /dev/null to its null device.
+        if (parent.type === "Property" && parent.value === node && isGitVariable(propertyName(parent))) return;
+        if (
+          parent.type === "AssignmentExpression" &&
+          parent.right === node &&
+          parent.left.type === "MemberExpression" &&
+          isGitVariable(propertyName(parent.left))
+        ) {
+          return;
+        }
         if (parent.type === "ImportDeclaration" || parent.type === "ExportNamedDeclaration") return;
         if (parent.type === "TSLiteralType") return;
         if (isInsidePlatformCheck(node, context.sourceCode)) return;
