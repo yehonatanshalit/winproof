@@ -131,10 +131,10 @@ export async function scan(targets, { fix = false, tests = false, since, workers
   for (const root of roots) unsafe.push(...checkRepository(root, changed));
   // Nobody can clone the repository when one of these is in it, so a test folder is no excuse.
   found.push(
-    ...unsafe.map((u) => ({
-      ...finding(u.path, u.rule, { line: 1, column: 1, message: u.message }, false),
-      always: u.certain,
-    })),
+    ...unsafe.map((u) => {
+      const f = finding(u.path, u.rule, { line: 1, column: 1, message: u.message }, false);
+      return { ...f, developer: f.developer || Boolean(u.developer), always: u.certain };
+    }),
   );
   const order = (f) => (f.security ? 0 : 1) + (f.developer ? 2 : 0);
   const findings = found
@@ -218,6 +218,8 @@ function checkRepository(root, changed) {
       rule: LINK_RULE,
       message: linkMessage(shown, AGENT_FILE.test(shown[0])),
       certain: false,
+      // Links trouble the people who work on the project more than the ones who use it.
+      developer: true,
     });
   }
   return found.map((f) => ({ ...f, path: path.join(root, f.path) }));

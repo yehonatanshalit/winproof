@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-const COMMAND = process.env.WINPROOF_COMMAND ?? "npx --yes winproof@0.3.0 hook";
+const COMMAND = process.env.WINPROOF_COMMAND ?? "npx --yes winproof@0.3.1 hook";
 const FILES = /(?:\.(?:[cm]?[jt]s|[jt]sx)|[\\/]package\.json)$/;
 const SUSPECTS =
   /child_process|cross-spawn|powershell|pwsh|\bimport\s*\(|import\.meta\.url|\.pathname|\bHOME\b|\bPATH\b|\/dev\/null|["'`]\/tmp|toISOString|\.sock|process\.kill|process\.[gs]et\w*[ug]|split\(["'`]\/|["'`](?:\.\.)?\/["'`]|startsWith\(|symlink|glob|(?:from|import|require)\s*\(?\s*\\?["'`]\$\{|"scripts"/;

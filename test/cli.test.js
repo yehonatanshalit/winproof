@@ -191,6 +191,16 @@ describe("winproof CLI", () => {
     );
   });
 
+  it("reports links in a repository without any JavaScript", () => {
+    const dir = repository({ "AGENTS.md": "# Rules\n" });
+    const blob = git(dir, "hash-object", "-w", "AGENTS.md").trim();
+    git(dir, "update-index", "--add", "--cacheinfo", `120000,${blob},CLAUDE.md`);
+    const r = run([], dir);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /CLAUDE\.md\n\s+1:1\s+no-tracked-symlink/);
+    assert.doesNotMatch(r.stdout, /no JavaScript/);
+  });
+
   function git(cwd, ...args) {
     return execFileSync("git", ["-c", "user.name=a", "-c", "user.email=a@example.com", ...args], {
       cwd,

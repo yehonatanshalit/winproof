@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Fixed: in a repository without JavaScript or TypeScript files, the problems with file names and links were found but
+  not shown (and the exit code was 1).
+- A link to the instructions for AI agents is listed with your own scripts and settings, and the message names the
+  setting of Git for Windows that causes it (`core.symlinks=false`).
+
 ## 0.3.0
 
 - **`winproof run <command>`** watches a program while it runs, on any system, and reports calls that would fail on Windows.

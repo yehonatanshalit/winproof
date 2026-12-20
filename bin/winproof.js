@@ -114,8 +114,9 @@ async function hook() {
 function report({ findings, hidden, scanned, unparsed, fixed }) {
   const out = process.stdout;
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  if (scanned === 0) {
-    out.write("winproof: no JavaScript or TypeScript files to check.\n");
+  // The names in git are checked in a repository of any language, so there can be findings without any code.
+  if (scanned === 0 && findings.length === 0) {
+    out.write("winproof: no JavaScript or TypeScript files to check, and no file names that break on Windows.\n");
     return;
   }
   const isTerminal = out.isTTY && !process.env.NO_COLOR;
