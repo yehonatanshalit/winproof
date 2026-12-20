@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `no-dev-null` no longer reports `/dev/null` as the value of a `GIT_*` variable, such as `GIT_CONFIG_GLOBAL` or
+  `GIT_GRAFT_FILE`. Git reads it, and Git for Windows understands it. (Found on Cline.)
+
 ## 0.3.1
 
 - Fixed: in a repository without JavaScript or TypeScript files, the problems with file names and links were found but
