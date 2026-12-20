@@ -45,7 +45,7 @@ export function checkFileNames(files) {
 export function linkMessage(links, isAgentFile) {
   const others = links.slice(1, 4).join(", ") + (links.length > 4 ? ", ..." : "");
   const more = links.length > 1 ? ` (${links.length - 1} more: ${others})` : "";
-  const what = `This is a symbolic link${more}. Git for Windows writes a link as a small text file with the path of its target, unless links were turned on when it was installed.`;
+  const what = `This is a symbolic link${more}. With its default setting (core.symlinks=false), Git for Windows writes a link as a small text file with the path of its target.`;
   if (!isAgentFile) return `${what} Use a real file.`;
-  return `${what} An AI agent on Windows then reads that path and not your instructions. In CLAUDE.md write '@AGENTS.md' to include the other file, and use a real folder for skills.`;
+  return `${what} An AI agent on Windows then reads that path and not your instructions. In CLAUDE.md write '@AGENTS.md' to include the other file. A skills folder has to be a real folder.`;
 }
