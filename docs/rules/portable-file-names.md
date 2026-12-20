@@ -13,6 +13,6 @@ Finds file names in the git repository that Windows cannot have. Works for a rep
 
 Finds symbolic links in the repository.
 
-Git for Windows writes a link as a text file with the path of its target, unless links were turned on when it was installed. If
+With its default setting (`core.symlinks=false`), Git for Windows writes a link as a text file with the path of its target. If
 `CLAUDE.md` is a link to `AGENTS.md`, then on Windows `CLAUDE.md` is a file with nine characters in it, `AGENTS.md`, and that is
-all the agent reads. Write `@AGENTS.md` in `CLAUDE.md` to include the other file.
+all the agent reads. Write `@AGENTS.md` in `CLAUDE.md` to include the other file. A linked skills folder has to become a real folder.
