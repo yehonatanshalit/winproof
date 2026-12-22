@@ -18,6 +18,9 @@ esm.run("no-native-path-in-glob", glob, {
     // Node's own glob accepts both.
     path + 'import { globSync } from "node:fs"; export const f = (dir) => globSync(path.join(dir, "*.js"));',
     path + 'import fg from "fast-glob"; export const f = (dir) => fg(path.join(dir, "package.json"));',
+    // glob itself takes C:\\app/src/*.js
+    'import { glob } from "glob"; await glob(`${process.cwd()}/src/**/*.ts`);',
+    path + 'import { glob } from "glob"; export const f = (dir) => glob(path.resolve(dir) + "/*.js");',
     // They do not search.
     path + 'import fg from "fast-glob"; export const f = (dir) => fg.convertPathToPattern(path.join(dir, "*.js"));',
     path + 'import { escape } from "glob"; export const f = (dir) => escape(path.join(dir, "[id].js"));',
@@ -40,6 +43,8 @@ esm.run("no-native-path-in-glob", glob, {
     // An `ignore` that matches nothing gives more files, without an error.
     ...[
       'import { glob } from "glob"; glob("**/*.js", { ignore: [path.join("dist", "**")] });',
+      'import { glob } from "glob"; glob(`${path.join("src", name)}/*.js`);',
+      'import fg from "fast-glob"; fg(path.resolve(dir) + "/*.js");',
       'import { glob } from "glob"; const options = { ignore: path.join("dist", "**") }; glob("**/*.js", options);',
       'import { glob } from "tinyglobby"; glob({ patterns: ["**/*.js"], ignore: [path.join("dist", "**")] });',
       'import { glob } from "tinyglobby"; glob({ patterns: [path.join("src", "*.js")] });',

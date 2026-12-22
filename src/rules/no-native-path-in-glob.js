@@ -2,6 +2,7 @@ import {
   findVariable,
   isInsidePlatformCheck,
   isNativePath,
+  isRelativeJoin,
   pathFunction,
   propertyName,
   resolveConst,
@@ -42,7 +43,8 @@ export default {
         // tinyglobby also takes everything in one object: glob({ patterns, ignore })
         for (const list of [optionValue(first, "patterns") ?? first, optionValue(options ?? first, "ignore")]) {
           for (const pattern of patternsIn(list)) {
-            if (isNativePattern(pattern)) context.report({ node: pattern, messageId: "glob", data: { module } });
+            if (isNativePattern(pattern, module))
+              context.report({ node: pattern, messageId: "glob", data: { module } });
           }
         }
       },
@@ -86,7 +88,7 @@ export default {
     }
 
     /** path.join(dir, "*.js") and `${dir}/*.js` with a native dir. */
-    function isNativePattern(node) {
+    function isNativePattern(node, module) {
       node = resolveConst(node, sourceCode);
       const fn = pathFunction(node, sourceCode);
       if (fn === "join" || fn === "resolve" || fn === "normalize") {
@@ -95,15 +97,23 @@ export default {
       if (node.type === "TemplateLiteral") {
         return (
           node.quasis.some((q) => MAGIC.test(q.value.cooked ?? "")) &&
-          node.expressions.some((e) => isNativePath(e, sourceCode))
+          node.expressions.some((e) => isNativeFolder(e, module))
         );
       }
       return (
         node.type === "BinaryExpression" &&
         node.operator === "+" &&
-        isNativePath(node.left, sourceCode) &&
+        isNativeFolder(node.left, module) &&
         hasMagic(node.right)
       );
+    }
+
+    /** glob itself accepts `C:\\app/*.js`, where only the folder before the first "/" has "\\", but not `src\\a/*.js`. */
+    function isNativeFolder(node, module) {
+      if (!isNativePath(node, sourceCode)) return false;
+      const isRelative =
+        isRelativeJoin(node, sourceCode) || pathFunction(resolveConst(node, sourceCode), sourceCode) === "relative";
+      return module !== "glob" || isRelative;
     }
 
     function hasMagic(node) {

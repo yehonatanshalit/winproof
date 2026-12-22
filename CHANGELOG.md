@@ -16,7 +16,8 @@ Finds more:
 - `no-colon-in-path-list`: new lists, such as `process.env.PATH = [a, b].join(":")` and `env: { NODE_PATH: ... }`.
 - `no-split-path-by-slash`: `process.env.NODE_PATH.split(":")`.
 - `no-native-path-in-glob`: the `ignore` option, `patterns` of tinyglobby, and `windowsPathsNoEscape: false`. It no longer
-  reports `fg.convertPathToPattern(path.join(...))`.
+  reports `fg.convertPathToPattern(path.join(...))`, nor ``glob(`${process.cwd()}/src/*.js`)``, which the package glob
+  understands.
 - `no-file-url-main-guard`: `process.argv[1]` and the URL in constants.
 
 The report:

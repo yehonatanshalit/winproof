@@ -201,6 +201,15 @@ export function isAbsolutePath(node, sourceCode) {
   return fn !== "relative";
 }
 
+/** path.join("pkg", "x.js"): the first part is known, and does not make the path absolute. */
+export function isRelativeJoin(node, sourceCode) {
+  node = resolveConst(node, sourceCode);
+  if (!["join", "normalize", "dirname"].includes(pathFunction(node, sourceCode))) return false;
+  const first = resolveConst(node.arguments[0], sourceCode);
+  const text = staticString(first);
+  return text === null ? isRelativeJoin(first, sourceCode) : !/^(?:[\\/]|[a-z]:)/i.test(text);
+}
+
 /** Where an identifier comes from: `{ module, imported }` for a named import, `{ module, whole: true }` for a namespace/default. */
 function resolveBinding(identifier, sourceCode) {
   const def = findVariable(identifier, sourceCode)?.defs[0];

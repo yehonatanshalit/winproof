@@ -1,5 +1,5 @@
 import { builtinModules } from "node:module";
-import { isNativePath, pathFunction, propertyName, resolveConst, staticString } from "../utils/ast.js";
+import { isNativePath, isRelativeJoin, pathFunction, propertyName, resolveConst, staticString } from "../utils/ast.js";
 import { useBuiltin } from "../utils/imports.js";
 
 const BUILTINS = new Set(builtinModules);
@@ -32,14 +32,14 @@ export default {
         // import(path.join(dir, name)), import(file) with `const file = path.resolve(...)`
         if (isPath(value)) {
           // path.join("pkg", "plugin.js") may name a file in a package: a file URL would mean something else.
-          if (isRelativeJoin(value)) context.report({ node: source, messageId: "separator" });
+          if (isRelativeJoin(value, sourceCode)) context.report({ node: source, messageId: "separator" });
           else context.report({ node: source, messageId: "path", fix: toUrl(source) });
           return;
         }
         // import(`${file}?t=${Date.now()}`), import(dir + "/" + name)
         const head = firstPart(value);
         if (head === value || !isPath(head)) return;
-        if (isRelativeJoin(resolveConst(head, sourceCode))) {
+        if (isRelativeJoin(head, sourceCode)) {
           context.report({ node: source, messageId: "separator" });
           return;
         }
@@ -71,14 +71,6 @@ export default {
       const isResolve = node.type === "CallExpression" && propertyName(node.callee) === "resolve";
       const name = isResolve && node.callee.object.name === "require" ? staticString(node.arguments[0]) : null;
       return name === null || !(BUILTINS.has(name) || name.startsWith("node:"));
-    }
-
-    /** path.join("pkg", "x.js"): the first part is known, and does not make the path absolute. */
-    function isRelativeJoin(node) {
-      if (!["join", "normalize", "dirname"].includes(pathFunction(node, sourceCode))) return false;
-      const first = resolveConst(node.arguments[0], sourceCode);
-      const text = staticString(first);
-      return text === null ? isRelativeJoin(first) : !/^(?:[\\/]|[a-z]:)/i.test(text);
     }
 
     /**
