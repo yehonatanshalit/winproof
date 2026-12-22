@@ -26,11 +26,11 @@ const DEFAULT_WORKERS = Math.min(4, Math.floor(availableParallelism() / 2));
 
 // Code that only the project's own developers run. Its problems are counted, and shown with --tests.
 const TEST_CODE =
-  /(?:^|\/)(?:tests?|test-(?:support|helpers|utils)|testing|__tests__|__mocks__|e2e|specs?|fixtures?|[\w-]+-tests?|integration|bench(?:marks?)?|evals)\/|[._-](?:test|vitest|spec|bench|e2e|test-support|test-helpers?|test-utils?)\.[cm]?[jt]sx?$/i;
+  /(?:^|\/)(?:tests?|test-(?:support|helpers|utils)|testing|__tests__|__mocks__|__fixtures__|e2e|specs?|fixtures?|[\w-]+[-_]tests?|integration|bench(?:marks?)?|evals|[\w-]+-evals?)\/|[._-](?:test|vitest|spec|bench|e2e|test-support|test-helpers?|test-utils?|test-harness|fixtures?|scenarios)\.[cm]?[jt]sx?$/i;
 
 // Scripts and settings that only the project's own developers run. Shown after the code that users run.
 const DEVELOPER_CODE =
-  /(?:^|\/)(?:scripts?|tools?|build|ci|internal|examples?|playground|www|docs|website|\.[\w-]+)\/|(?:^|\/)[\w.-]+\.config\.[cm]?[jt]s$/i;
+  /(?:^|\/)(?:scripts?|tools?|tooling|build|ci|internal|examples?|playground|www|docs|website|\.[\w-]+)\/|(?:^|\/)[\w.-]+\.config\.[cm]?[jt]s$/i;
 
 // Instructions for AI agents, which are often a link to another file.
 const AGENT_FILE =

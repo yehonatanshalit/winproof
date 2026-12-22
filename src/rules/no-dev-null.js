@@ -2,6 +2,7 @@ import { childProcessFunction, isInsidePlatformCheck, staticString } from "../ut
 import { useBuiltin } from "../utils/imports.js";
 
 const SHELL_RUNNERS = new Set(["exec", "execSync"]);
+const PATCH = /diff --git|\+\+\+ [$ab\\/]|createTwoFilesPatch/;
 const REDIRECT = /[<>]\s*\/dev\/null\b/;
 
 /** The static name of a property key or member property, or null. */
@@ -13,6 +14,14 @@ function propertyName(node) {
 
 function isGitVariable(name) {
   return typeof name === "string" && name.startsWith("GIT_");
+}
+
+/** True when one of the two values starts with `a/` or `b/`, as the paths in a patch do. */
+function isPatchSide({ consequent, alternate }) {
+  return [consequent, alternate].some((side) => {
+    const start = side.type === "TemplateLiteral" ? side.quasis[0].value.cooked : staticString(side);
+    return /^[ab]\//.test(start ?? "");
+  });
 }
 
 /** @type {import("eslint").Rule.RuleModule} */
@@ -37,7 +46,7 @@ export default {
 
     function checkShellCommand(node) {
       const parts = node.type === "TemplateLiteral" ? node.quasis.map((q) => q.value.cooked) : [staticString(node)];
-      if (parts.some((p) => p !== null && REDIRECT.test(p))) {
+      if (parts.some((p) => p !== null && REDIRECT.test(p)) && !isInsidePlatformCheck(node, sourceCode)) {
         context.report({ node, messageId: "redirect" });
       }
     }
@@ -62,6 +71,8 @@ export default {
         ) {
           return;
         }
+        // added ? "/dev/null" : oldPath, in code that makes or reads patches: there it stands for "no file".
+        if (parent.type === "ConditionalExpression" && (isPatchSide(parent) || PATCH.test(sourceCode.text))) return;
         if (parent.type === "ImportDeclaration" || parent.type === "ExportNamedDeclaration") return;
         if (parent.type === "TSLiteralType") return;
         if (isInsidePlatformCheck(node, context.sourceCode)) return;

@@ -79,6 +79,8 @@ export default {
       },
       // `backup-${date.toISOString()}.json` is a file name wherever it goes.
       TemplateLiteral(node) {
+        // link.download = `...`: a browser replaces the colons itself.
+        if (node.parent.type === "AssignmentExpression" && propertyName(node.parent.left) === "download") return;
         const tail = node.quasis[node.quasis.length - 1].value.cooked;
         if (node.expressions.length > 0 && FILE_EXTENSION.test(tail) && !/\s/.test(tail)) check(node);
       },

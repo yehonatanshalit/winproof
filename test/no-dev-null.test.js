@@ -5,6 +5,12 @@ const imp = 'import { devNull } from "node:os";\n';
 
 esm.run("no-dev-null", rule, {
   valid: [
+    "const from = isNew ? '/dev/null' : name(file);\nout += `--- ${from}\\n+++ ${to}`;",
+    // The header of a patch.
+    "const from = isNew ? '/dev/null' : `a/${file}`;",
+    // This branch, or the code after the return, does not run on Windows.
+    "import { execSync } from 'node:child_process';\nimport os from 'node:os';\nfunction f() { if (os.platform() === 'win32' || os.platform() === 'darwin') return; execSync(`ps aux 2>/dev/null`); }",
+    "import { execSync } from 'node:child_process';\nif (process.platform === 'linux') execSync('xclip -o > /dev/null 2>&1');",
     "execFileSync('git', ['diff', '--no-index', '/dev/null', file]);",
     "import { devNull } from 'node:os'; fs.writeFileSync(devNull, 'x');",
     "if (file === '/dev/null') skip();",

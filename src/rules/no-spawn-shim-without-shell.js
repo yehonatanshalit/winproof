@@ -64,12 +64,31 @@ export default {
     function reportUnlessHandled(node, found, fn) {
       // A .cmd name is meant for Windows, so it is wrong there also inside a platform check.
       if (found.kind !== "batch" && isInsidePlatformCheck(node, sourceCode)) return;
+      if (hasShellFallback(node)) return;
       context.report({ node, messageId: found.kind, data: { command: found.command, fn } });
+    }
+
+    /** try { execFileSync("npm") } catch { execSync("npm") } works on Windows the second time. */
+    function hasShellFallback(node) {
+      let child = node;
+      for (const ancestor of sourceCode.getAncestors(node).reverse()) {
+        if (/Function/.test(ancestor.type)) return false;
+        if (ancestor.type === "TryStatement" && ancestor.block === child && ancestor.handler) {
+          return containsNode(
+            ancestor.handler,
+            (n) =>
+              n.type === "CallExpression" && /^exec(?:Sync)?$/.test(childProcessFunction(n.callee, sourceCode) ?? ""),
+            sourceCode.visitorKeys,
+          );
+        }
+        child = ancestor;
+      }
+      return false;
     }
 
     function checkWrapper(spawnCall, command, options, fn) {
       const wrapper = parameterCalls(command, sourceCode);
-      if (!wrapper || isInsidePlatformCheck(spawnCall, sourceCode)) return;
+      if (!wrapper || isInsidePlatformCheck(spawnCall, sourceCode) || hasShellFallback(spawnCall)) return;
 
       // `{ stdio: "inherit", ...options }` where options is another parameter: look at each call.
       let optionsIndex = -1;

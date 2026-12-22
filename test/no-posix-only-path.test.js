@@ -5,6 +5,9 @@ const fs = 'import fs from "node:fs";\nimport os from "node:os";\nimport path fr
 
 esm.run("no-posix-only-path", rule, {
   valid: [
+    "import path from 'node:path';\nconst dir = path.join('/tmp', `app-${process.getuid?.() ?? 0}`);",
+    // The class does not work on Windows, and says so.
+    "import { mkdtemp } from 'node:fs/promises';\nclass Ssh { constructor() { if (process.platform !== 'linux' && process.platform !== 'darwin') throw new Error('POSIX only'); } async start() { this.dir = await mkdtemp('/tmp/ssh-'); } }",
     `${fs}fs.writeFileSync(path.join(os.tmpdir(), "x"), "");`,
     `${fs}const dir = process.platform === "win32" ? os.tmpdir() : "/tmp";\nfs.mkdtempSync(dir);`,
     `${fs}fs.readFileSync("/tmpl/x");`,

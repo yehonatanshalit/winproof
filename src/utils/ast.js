@@ -176,7 +176,9 @@ export function isNativePath(node, sourceCode) {
   }
   if (node.type !== "CallExpression") return false;
   const fn = pathFunction(node, sourceCode);
-  if (fn) return ["join", "resolve", "relative", "normalize", "dirname"].includes(fn);
+  // dirname() keeps the separators of the path it gets.
+  if (fn === "dirname") return isNativePath(node.arguments[0], sourceCode);
+  if (fn) return ["join", "resolve", "relative", "normalize"].includes(fn);
   const callee = node.callee;
   if (callee.type === "Identifier" && callee.name === "fileURLToPath") return true;
   if (callee.type === "MemberExpression") {
@@ -289,7 +291,8 @@ function unwrapRequire(node) {
   return null;
 }
 
-const PLATFORM_TEST = /process\.platform|\bplatform\b|win32|is_?(win(dows|32)?|mac(os)?|darwin|linux|posix|unix)\b/i;
+const PLATFORM_TEST =
+  /process\.platform|\bplatform\b|win32|is_?(win(dows|32)?|mac(os|intosh)?|osx|darwin|linux|posix|unix)\b/i;
 const PLATFORM_NAME = /win(?:dows|32)|darwin|macos|linux|posix|unix/i;
 // "mac" only counts as a word of its own: openOnMac and mac_open, but not machineInfo or createHmac.
 const MAC_WORD = /(?:^|[^A-Za-z])(?:[mM]ac(?![a-z])|MAC(?![A-Za-z]))|[a-z]Mac(?![a-z])/;
@@ -395,7 +398,7 @@ function onWindows(node, sourceCode) {
   // isWindows, IS_WIN32 and isMac() that come from elsewhere
   const word = /^(?:is|on|running_?on)_?([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? "";
   if (/^win(?:32|64|dows)?$/.test(word)) return true;
-  return /^(?:mac|macos|osx|darwin|linux|posix|unix)$/.test(word) ? false : null;
+  return /^(?:mac|macos|macintosh|osx|darwin|linux|posix|unix)$/.test(word) ? false : null;
 
   function evaluate(test) {
     if (test.type === "UnaryExpression" && test.operator === "!") {
@@ -470,6 +473,8 @@ export function isInsidePlatformCheck(node, sourceCode, visited = new Set()) {
       if (before.some((s) => s.type === "IfStatement" && alwaysLeaves(s.consequent) && excludes(s.test, false))) {
         return true;
       }
+    } else if (ancestor.type === "ClassBody") {
+      if (ancestor.body.some((member) => refusesWindows(member.value?.body, sourceCode))) return true;
     } else if (/Function/.test(ancestor.type)) {
       const id = ancestor.id ?? (ancestor.parent?.type === "VariableDeclarator" ? ancestor.parent.id : null);
       if (id?.type === "Identifier") {
@@ -480,6 +485,18 @@ export function isInsidePlatformCheck(node, sourceCode, visited = new Set()) {
     child = ancestor;
   }
   return false;
+}
+
+/** True for the block of a method with `if (process.platform === "win32") throw ...` in it. */
+function refusesWindows(block, sourceCode) {
+  return (
+    block?.type === "BlockStatement" &&
+    block.body.some((s) => {
+      if (s.type !== "IfStatement") return false;
+      const last = s.consequent.type === "BlockStatement" ? s.consequent.body.at(-1) : s.consequent;
+      return last?.type === "ThrowStatement" && onWindows(s.test, sourceCode) === true;
+    })
+  );
 }
 
 function isOnlyCalledInsidePlatformChecks(id, sourceCode, visited) {

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.4.1
+
+Fewer false alarms. This version was compared with 0.4.0 on 200 popular open source projects: it reports 21% less in the
+code that users run, and none of the bugs that were confirmed by hand in these projects is missing.
+
+No longer reported:
+
+- `no-dev-null`: a redirect in a branch that does not run on Windows, and `/dev/null` as "no file" in the header of a patch.
+- `no-posix-shell-command`: programs that only macOS or only Linux has, such as `codesign` and `systemctl`, and commands
+  that read `/proc`.
+- `no-process-env-home`: `process.env.HOME?.trim() || fallback`, and `{ HOME: process.env.HOME }` for another program.
+- `no-url-pathname-as-path`: code that only looks at the extension, such as `url.pathname.endsWith(".ts")`.
+- `no-spawn-shim-without-shell`: a call in `try` when `catch` runs the command again with `exec()`.
+- `no-split-path-by-slash`: `path.dirname(file).split("/")` when nothing is known about `file`, because `dirname()` keeps
+  its separators.
+- `no-colon-in-filename`: `link.download = ...`, where the browser replaces the colons.
+- `no-posix-only-path`: a folder in `/tmp` with the number of the user (`process.getuid()`) in its name.
+- All rules for code that only runs on some systems: `isMacintosh` and `isOSX` are understood, and so is a class with a
+  method that throws on Windows.
+
+Files such as `__fixtures__/x.js`, `x.fixture.ts`, `x.scenarios.ts` and `e2e_tests/x.ts` count as tests, and the folder
+`tooling` as your own scripts.
+
 ## 0.4.0
 
 New rules:

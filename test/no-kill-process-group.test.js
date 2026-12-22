@@ -5,6 +5,8 @@ const errors = [{ messageId: "group" }];
 
 esm.run("no-kill-process-group", rule, {
   valid: [
+    // A function that returns a function, next to a method that refuses Windows.
+    "class A { make = () => () => { return 1; }; start() { if (process.platform === 'win32') throw new Error('no'); } stop() { process.kill(-this.pid); } }",
     "process.kill(child.pid, 'SIGTERM');",
     "process.kill(-1);",
     "if (process.platform !== 'win32') process.kill(-child.pid);",

@@ -6,6 +6,7 @@ const errors = [{ messageId: "colon" }];
 
 esm.run("no-colon-in-filename", rule, {
   valid: [
+    "link.download = `export-${new Date().toISOString()}.json`;",
     "console.log(`${new Date().toISOString()} started`);",
     "const row = { at: new Date().toISOString() };",
     `${path}path.join(dir, new Date().toISOString().replace(/[:.]/g, "-") + ".log");`,

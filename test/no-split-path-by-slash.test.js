@@ -5,6 +5,8 @@ const path = 'import path from "node:path";\n';
 
 esm.run("no-split-path-by-slash", rule, {
   valid: [
+    // dirname() keeps the separators it gets, and nothing is known about these.
+    "import path from 'node:path';\nconst parts = path.dirname(file).split('/');",
     "url.pathname.split('/');",
     "name.split('/');",
     `${path}path.relative(a, b).split(path.sep);`,
