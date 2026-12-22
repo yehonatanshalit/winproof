@@ -24,8 +24,17 @@ export default {
         // Writing HOME (tests often do) is not reading it.
         if (parent.type === "AssignmentExpression" && parent.left === node) return;
         if (parent.type === "UnaryExpression" && parent.operator === "delete") return;
-        // HOME ?? fallback / HOME || fallback already has a plan for Windows.
-        if (parent.type === "LogicalExpression" && parent.left === node && parent.operator !== "&&") return;
+        // HOME ?? fallback / HOME?.trim() || fallback already has a plan for Windows.
+        const value = outermostCall(node);
+        if (
+          value.parent.type === "LogicalExpression" &&
+          value.parent.left === value &&
+          value.parent.operator !== "&&"
+        ) {
+          return;
+        }
+        // { HOME: process.env.HOME } hands the variable on to another program, set or not.
+        if (parent.type === "Property" && parent.value === node && parent.key.name === "HOME") return;
         // `process.env.HOME === x` and `"HOME" in env` style checks are not lookups of the home dir.
         if (parent.type === "BinaryExpression") return;
         if (isInsidePlatformCheck(node, context.sourceCode) || hasWindowsFallback(node, context.sourceCode)) return;
@@ -42,6 +51,20 @@ export default {
     };
   },
 };
+
+/** `process.env.HOME?.trim()` for the `process.env.HOME` in it. */
+function outermostCall(node) {
+  let { parent } = node;
+  while (
+    (parent.type === "MemberExpression" && parent.object === node) ||
+    (parent.type === "CallExpression" && parent.callee === node) ||
+    parent.type === "ChainExpression"
+  ) {
+    node = parent;
+    parent = node.parent;
+  }
+  return node;
+}
 
 /** The same statement or function also reads USERPROFILE or calls homedir(), so it has a plan for Windows. */
 function hasWindowsFallback(node, sourceCode) {

@@ -5,6 +5,8 @@ const named = "import { spawn, spawnSync, execFile, execFileSync } from 'node:ch
 
 esm.run("no-spawn-shim-without-shell", rule, {
   valid: [
+    // The second try has a shell.
+    "import cp from 'node:child_process';\nfunction v(name) { try { return cp.execFileSync(name, ['--version']); } catch { try { return cp.execSync(name + ' --version'); } catch { return 'N/A'; } } }\nv('npm');",
     `${named}spawn('npm', ['i'], { shell: true });`,
     `${named}spawn('npm', ['i'], { shell: process.platform === 'win32' });`,
     `${named}spawn('node', ['x.js']);`,

@@ -5,6 +5,10 @@ const cp = 'import { exec, execSync, spawn, spawnSync } from "node:child_process
 
 esm.run("no-posix-shell-command", rule, {
   valid: [
+    "import { spawn } from 'node:child_process';\nimport { isMacintosh } from './platform.js';\nif (isMacintosh) spawn('open', [url]);",
+    // Only macOS or only Linux has these, so the code is about that system.
+    "import { spawnSync } from 'node:child_process';\nspawnSync('/usr/bin/codesign', ['--verify', file]);",
+    "import { execSync } from 'node:child_process';\nexecSync('cat /proc/meminfo');",
     `${cp}execSync("git status --porcelain");`,
     `${cp}execSync("npm run build && npm test");`,
     `${cp}execSync('git commit -m "a message"');`,

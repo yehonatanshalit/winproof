@@ -31,6 +31,9 @@ export default {
         const first = node.arguments[0];
         if (!first || isInsidePlatformCheck(node, sourceCode)) return;
 
+        // join("/tmp", `app-${process.getuid()}`): only POSIX systems have user numbers.
+        if (/\bgete?uid\b/.test(sourceCode.getText(node))) return;
+
         const isPathJoin = ["join", "resolve"].includes(pathFunction(node, sourceCode));
         if (isPathJoin || fsFunction(node, sourceCode)) {
           const value = resolveConst(first, sourceCode);

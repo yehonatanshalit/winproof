@@ -5,6 +5,8 @@ const imp = 'import { homedir } from "node:os";\n';
 
 esm.run("no-process-env-home", rule, {
   valid: [
+    "const home = process.env.HOME?.trim() || fallback();",
+    "spawn(file, { env: { HOME: process.env.HOME } });",
     "const home = os.homedir();",
     "const home = process.env.HOME || process.env.USERPROFILE;",
     "const home = process.env.HOME ?? os.homedir();",

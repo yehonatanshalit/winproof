@@ -37,4 +37,5 @@ reported.
 Neither is `/dev/null` that git reads: an argument in an array, such as
 `["diff", "--no-index", "/dev/null", file]`, or the value of a `GIT_*` variable,
 such as `env: { GIT_CONFIG_GLOBAL: "/dev/null" }`. Git for Windows maps it to its
-null device (checked on Windows 11 with Git 2.50.1, started from PowerShell).
+null device (checked on Windows 11 with Git 2.50.1, started from PowerShell). The same
+goes for the header of a patch, such as `` isNew ? "/dev/null" : `a/${file}` ``.

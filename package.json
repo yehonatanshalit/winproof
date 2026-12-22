@@ -1,6 +1,6 @@
 {
   "name": "winproof",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Find Node.js bugs and security holes that only exist on Windows, from a Mac or Linux. Zero-config CLI, runtime check, Claude Code plugin, GitHub Action and ESLint plugin.",
   "type": "module",
   "exports": {

@@ -5,6 +5,10 @@ const imp = 'import { fileURLToPath } from "node:url";\n';
 
 esm.run("no-url-pathname-as-path", rule, {
   valid: [
+    "import path from 'node:path';\nconst ext = path.extname(new URL(import.meta.url).pathname);",
+    // Only the extension is looked at.
+    "const fromSource = /\\.[cm]?ts$/u.test(new URL(import.meta.url).pathname);",
+    "const fromSource = new URL(import.meta.url).pathname.endsWith('.ts');",
     "const dir = fileURLToPath(new URL('.', import.meta.url));",
     "const p = new URL('https://example.com/a').pathname;",
     "const p = new URL('https://example.com/a', import.meta.url).pathname;",

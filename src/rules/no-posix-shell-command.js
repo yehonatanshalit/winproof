@@ -4,6 +4,14 @@ import { commandHint, findPosixShell, POSIX_COMMANDS, SHELL_MESSAGES } from "../
 const SHELL_RUNNERS = new Set(["exec", "execSync"]);
 const SPAWNERS = new Set(["spawn", "spawnSync", "execFile", "execFileSync"]);
 
+// These programs only exist on macOS or only on Linux. Code that starts one is about that system.
+const ONE_SYSTEM_PROGRAMS = new Set(
+  (
+    "caffeinate codesign security spctl xcrun xcodebuild xcode-select xattr osascript sw_vers launchctl defaults plutil hdiutil " +
+    "ditto sips pmset scutil networksetup dscl PlistBuddy pbcopy pbpaste systemctl journalctl loginctl gdbus ldd ldconfig"
+  ).split(" "),
+);
+
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
   meta: {
@@ -28,12 +36,15 @@ export default {
 
         if (SHELL_RUNNERS.has(fn)) {
           const command = commandText(resolveConst(first, sourceCode));
-          const problem = command && findPosixShell(command);
+          // Only Linux has /proc: this code is not meant for Windows.
+          const problem = command && !/(?:^|[\s'"])\/proc\//.test(command) && findPosixShell(command);
           if (problem) report(node, problem);
         } else if (SPAWNERS.has(fn)) {
           const command = staticString(resolveConst(first, sourceCode));
-          if (command !== null && (POSIX_COMMANDS.has(command) || /^\/(usr\/(local\/)?)?s?bin\//.test(command)))
+          if (command === null || ONE_SYSTEM_PROGRAMS.has(command.split("/").at(-1))) return;
+          if (POSIX_COMMANDS.has(command) || /^\/(usr\/(local\/)?)?s?bin\//.test(command)) {
             report(node, { kind: "command", text: command });
+          }
         }
       },
     };

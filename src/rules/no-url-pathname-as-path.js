@@ -33,7 +33,7 @@ export default {
     return {
       MemberExpression(node) {
         if (propertyName(node) !== "pathname" || !isFileUrlOfModule(node.object)) return;
-        if (isAssignmentTarget(node)) return;
+        if (isAssignmentTarget(node) || isOnlyTested(node, sourceCode)) return;
         // decodeURIComponent(url.pathname) is the same bug; replace the whole call.
         const parent = node.parent;
         const wrapped =
@@ -90,6 +90,26 @@ function isFileUrlOfModule(node) {
     return isImportMetaUrl(base);
   }
   return false;
+}
+
+/** `/\.ts$/.test(url.pathname)` and `url.pathname.endsWith(".ts")`: the end of it is the same on every system. */
+function isOnlyTested(node, sourceCode) {
+  const { parent } = node;
+  if (parent.type === "CallExpression") {
+    return (
+      parent.arguments[0] === node &&
+      (isEndPattern(parent.callee) || /\bextname$/.test(sourceCode.getText(parent.callee)))
+    );
+  }
+  if (propertyName(parent) !== "endsWith" || parent.parent.type !== "CallExpression") return false;
+  return parent.parent.callee === parent && !/[\\/]/.test(staticString(parent.parent.arguments[0]) ?? "/");
+}
+
+/** The `test` of a pattern such as `/\.[cm]?ts$/`, that only looks at the extension. */
+function isEndPattern(callee) {
+  if (propertyName(callee) !== "test") return false;
+  const pattern = callee.object.regex?.pattern;
+  return pattern !== undefined && pattern.endsWith("$") && !/^\^|\//.test(pattern);
 }
 
 function isAssignmentTarget(node) {
