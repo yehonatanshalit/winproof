@@ -16,6 +16,10 @@ esm.run("no-import-absolute-path", rule, {
     // not node:path
     "import path from './path.js';\nawait import(path.join(dir, name));",
     "let file = path.join(dir, name);\nawait import(file);",
+    // the name of a built-in module, not a path
+    "await import(require.resolve('node:fs'));",
+    "await import(require.resolve('fs/promises'));",
+    'import { relative as rel } from "node:path";\nawait import(rel(dir, file));',
   ],
   invalid: [
     {
@@ -48,6 +52,43 @@ esm.run("no-import-absolute-path", rule, {
       // the query is not at the end of a known path: report only
       code: "import 'x';\nawait import(`${import.meta.dirname}/${name}?v=1`);",
       output: null,
+      errors: [{ messageId: "path" }],
+    },
+    // pathToFileURL() makes "%3F" of "?", so a query stays outside
+    ...[
+      ['path.resolve(file) + "?v=" + version', 'pathToFileURL(path.resolve(file)).href + "?v=" + version'],
+      ['path.resolve(file) + "#part"', 'pathToFileURL(path.resolve(file)).href + "#part"'],
+      ["path.resolve(file) + `?v=${version}`", "pathToFileURL(path.resolve(file)).href + `?v=${version}`"],
+      ['process.cwd() + "/" + name + "?v=1"', 'pathToFileURL(process.cwd() + "/" + name).href + "?v=1"'],
+      ["process.cwd() + '/' + name", "pathToFileURL(process.cwd() + '/' + name).href"],
+    ].map(([before, after]) => ({
+      code: `${path}await import(${before});`,
+      output: `import path from "node:path";${imp}\nawait import(${after});`,
+      errors: [{ messageId: "path" }],
+    })),
+    {
+      code: `${path}const query = "?t=" + Date.now();\nawait import(path.resolve(file) + query);`,
+      output: `import path from "node:path";${imp}\nconst query = "?t=" + Date.now();\nawait import(pathToFileURL(path.resolve(file)).href + query);`,
+      errors: [{ messageId: "path" }],
+    },
+    // It is not clear where the path ends, or the text has other uses: report only.
+    ...[
+      "await import(path.resolve(file) + suffix);",
+      "await import(`${path.resolve(file)}${suffix}`);",
+      'await import(path.resolve(file) + ".js?v=1");',
+      'const query = "?v=1";\nawait import(`${process.cwd()}/${name}${query}`);',
+      'const url = path.resolve(file) + "?v=1";\nawait import(url);',
+      "const url = `${path.resolve(file)}?v=1`;\nawait import(url);",
+    ].map((code) => ({ code: path + code, output: null, errors: [{ messageId: "path" }] })),
+    // A file in a package: a file URL would name another file.
+    ...[
+      'await import(path.join("pkg", "plugin.js"));',
+      'const dir = "pkg";\nawait import(path.join(dir, name));',
+      'await import(path.join("pkg", "lib") + "/plugin.js");',
+    ].map((code) => ({ code: path + code, output: null, errors: [{ messageId: "separator" }] })),
+    {
+      code: `${path}await import(path.join("/srv", name));`,
+      output: `import path from "node:path";${imp}\nawait import(pathToFileURL(path.join("/srv", name)).href);`,
       errors: [{ messageId: "path" }],
     },
   ],

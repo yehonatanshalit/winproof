@@ -1,8 +1,10 @@
-import { containsNode, isArgv1, isImportMetaUrl, propertyName, staticString } from "../utils/ast.js";
+import { containsNode, isArgv1, isImportMetaUrl, moduleFunction, propertyName, staticString } from "../utils/ast.js";
 import { addImports, isNameTaken } from "../utils/imports.js";
 
 const COMPARISONS = new Set(["===", "==", "!==", "!="]);
 const HELPER_NAMES = ["isMainModule", "isEntryModule", "isMainScript"];
+const FS = new Set(["fs", "node:fs"]);
+const URL_MODULE = new Set(["url", "node:url"]);
 
 /** @type {import("eslint").Rule.RuleModule} */
 export default {
@@ -56,19 +58,44 @@ export default {
       return parts.length === 2 && /^file:\/\/\/?$/.test(staticString(parts[0]) ?? "") && isArgv1(parts[1]);
     }
 
-    /** A helper this rule added earlier in the file, found by its body. */
-    function existingHelper() {
-      for (const node of sourceCode.ast.body) {
-        if (node.type !== "FunctionDeclaration" || !node.id) continue;
-        const text = sourceCode.getText(node);
-        if (text.includes("realpathSync(process.argv[1])") && text.includes("import.meta.url")) return node.id.name;
+    /** The name of a helper this rule added earlier in the file, if it means the same thing at `place`. */
+    function existingHelper(place) {
+      const helper = sourceCode.ast.body.find(isHelper);
+      if (!helper) return null;
+      const { name } = helper.id;
+      let scope = sourceCode.getScope(place);
+      while (scope && !scope.set.has(name)) scope = scope.upper;
+      const defs = scope?.set.get(name).defs ?? [];
+      return defs.length === 1 && defs[0].node === helper ? name : null;
+    }
+
+    /** Exactly the function that fixTo() writes. A function that only mentions the same things does something else. */
+    function isHelper(node) {
+      if (node.type !== "FunctionDeclaration" || !node.id || node.async || node.generator || node.params.length > 0) {
+        return false;
       }
-      return null;
+      const [attempt, ...others] = node.body.body;
+      if (others.length > 0 || attempt?.type !== "TryStatement" || attempt.finalizer) return false;
+      const result = onlyReturn(attempt.block);
+      const failure = onlyReturn(attempt.handler.body);
+      if (failure?.type !== "Literal" || failure.value !== false) return false;
+      if (result?.type !== "BinaryExpression" || result.operator !== "===" || !isImportMetaUrl(result.left))
+        return false;
+      const url = propertyName(result.right) === "href" ? result.right.object : null;
+      if (url?.type !== "CallExpression" || moduleFunction(url.callee, URL_MODULE, sourceCode) !== "pathToFileURL") {
+        return false;
+      }
+      const real = url.arguments[0];
+      return (
+        real?.type === "CallExpression" &&
+        moduleFunction(real.callee, FS, sourceCode) === "realpathSync" &&
+        isArgv1(real.arguments[0])
+      );
     }
 
     function fixTo(negate, replaceNode) {
       return (fixer) => {
-        let name = existingHelper();
+        let name = existingHelper(replaceNode);
         let plan;
         if (name) {
           plan = { fixes: [] };
@@ -131,6 +158,12 @@ export default {
     };
   },
 };
+
+/** The value of `{ return value; }`, or null for any other block. */
+function onlyReturn(block) {
+  const [first, ...others] = block.body;
+  return others.length === 0 && first?.type === "ReturnStatement" ? first.argument : null;
+}
 
 /** "a" + b + "c" → [a, b, c] */
 function flattenConcat(node) {

@@ -36,7 +36,7 @@ const DEVELOPER_CODE =
 const AGENT_FILE =
   /(?:^|\/)(?:(?:CLAUDE|AGENTS|GEMINI)\.md|\.(?:claude|cursor|agents|codex|gemini)(?:\/|$))|copilot-instructions\.md$/;
 
-// sandbox/macos/args.ts, open.linux.js: named after the one system it is for.
+// sandbox/macos/args.ts, open.linux.js: named after the one system it is for. Not reported, so not fixed either.
 const ONE_PLATFORM = /(?:^|[\\/.-])(?:linux|macos|darwin|posix|unix)(?:[\\/]|\.[cm]?[jt]sx?$)/i;
 
 /**
@@ -72,7 +72,7 @@ export async function scan(targets, { fix = false, tests = false, since, workers
     if (text === null || (!roots.includes(file) && isGenerated(text))) continue;
     scanned++;
     if (PACKAGE_JSON.test(file)) manifests.push({ file, text });
-    else if (mayHaveProblem(text)) {
+    else if (!ONE_PLATFORM.test(path.relative(process.cwd(), file)) && mayHaveProblem(text)) {
       files.push(file);
       size += text.length;
     }
@@ -117,7 +117,7 @@ export async function scan(targets, { fix = false, tests = false, since, workers
 
   const found = [];
   for (const result of results) {
-    if (isParseFailure(result) || ONE_PLATFORM.test(path.relative(process.cwd(), result.filePath))) continue;
+    if (isParseFailure(result)) continue;
     for (const m of result.messages) {
       if (!m.ruleId?.startsWith("winproof/") || !isWanted(result.filePath, m.line)) continue;
       found.push(finding(result.filePath, m.ruleId.replace(/^winproof\//, ""), m, Boolean(m.fix)));

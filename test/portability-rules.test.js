@@ -98,6 +98,11 @@ esm.run("no-colon-in-path-list", list, {
     path + "export const f = (bin) => `${bin}${path.delimiter}${process.env.PATH}`;",
     'export const f = (bin) => (process.platform === "win32" ? `${bin};${process.env.PATH}` : `${bin}:${process.env.PATH}`);',
     "console.log(`PATH: ${process.env.PATH}`);",
+    // A label, not a folder
+    "console.log(`PATH:${process.env.PATH}`);",
+    "console.log(`${name} PATH:${process.env.PATH}`);",
+    "console.log(`${process.env.PATH}: not found in ${name}`);",
+    'console.log("PATH" + ":" + process.env.PATH);',
     "export const f = (a) => `${a}:${process.env.PORT}`;",
   ],
   invalid: [
@@ -114,6 +119,40 @@ esm.run("no-colon-in-path-list", list, {
     {
       code: path + 'export const f = (bin) => bin + ":" + process.env.PATH;',
       output: path + "export const f = (bin) => bin + path.delimiter + process.env.PATH;",
+      errors: [{ messageId: "list" }],
+    },
+    {
+      // every ':' of the list, or it is still broken
+      code: path + "export const f = (a, b) => `${a}:${b}/bin:/opt/bin:${process.env.PATH}`;",
+      output:
+        path +
+        "export const f = (a, b) => `${a}${path.delimiter}${b}/bin${path.delimiter}/opt/bin${path.delimiter}${process.env.PATH}`;",
+      errors: [{ messageId: "list" }],
+    },
+    {
+      code: path + 'export const f = (a, b) => a + ":" + b + ":" + process.env.PATH;',
+      output: path + "export const f = (a, b) => a + path.delimiter + b + path.delimiter + process.env.PATH;",
+      errors: [{ messageId: "list" }],
+    },
+    {
+      code: path + 'export const f = (a, b) => process.env.PATH + ":" + a + ":" + b;',
+      output: path + "export const f = (a, b) => process.env.PATH + path.delimiter + a + path.delimiter + b;",
+      errors: [{ messageId: "list" }],
+    },
+    {
+      code: path + "process.env.PATH = `/opt/tool/bin:${process.env.PATH}`;",
+      output: path + "process.env.PATH = `/opt/tool/bin${path.delimiter}${process.env.PATH}`;",
+      errors: [{ messageId: "list" }],
+    },
+    // Another ':' has its own meaning: report only.
+    {
+      code: path + "export const f = (a) => `http://x/?p=${a}:${process.env.PATH}`;",
+      output: null,
+      errors: [{ messageId: "list" }],
+    },
+    {
+      code: path + 'export const f = (a) => "C:" + a + ":" + process.env.PATH;',
+      output: null,
       errors: [{ messageId: "list" }],
     },
     {
