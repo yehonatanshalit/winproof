@@ -154,3 +154,17 @@ esm.run("no-file-url-main-guard (only its own helper is used again)", rule, {
     },
   ],
 });
+
+esm.run("no-file-url-main-guard (through constants)", rule, {
+  valid: ["let entry = process.argv[1];\nif (import.meta.url === `file://${entry}`) main();"],
+  invalid: [
+    [
+      "const entry = process.argv[1];\nconst entryUrl = `file://${entry}`;\nif (import.meta.url === entryUrl) main();",
+      "const entry = process.argv[1];\nconst entryUrl = `file://${entry}`;\nif (isMainModule()) main();",
+    ],
+    [
+      "const entry = process.argv[1];\nif ('file://' + entry === import.meta.url) main();",
+      "const entry = process.argv[1];\nif (isMainModule()) main();",
+    ],
+  ].map(([code, fixed]) => ({ code, output: fresh(fixed), errors: [{ messageId: "handBuilt" }] })),
+});

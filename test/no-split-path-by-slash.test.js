@@ -18,6 +18,11 @@ esm.run("no-split-path-by-slash", rule, {
   ],
   invalid: [
     {
+      code: `${path}(process.env.NODE_PATH ?? "").split(":");`,
+      output: `${path}(process.env.NODE_PATH ?? "").split(path.delimiter);`,
+      errors: [{ messageId: "list" }],
+    },
+    {
       code: `${path}const [top] = path.relative(root, file).split("/");`,
       output: `${path}const [top] = path.relative(root, file).split(path.sep);`,
       errors: [{ messageId: "split" }],

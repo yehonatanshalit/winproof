@@ -183,6 +183,8 @@ Some holes are only there on Windows, and they get past tests and reviews on oth
 | [no-process-env-home](docs/rules/no-process-env-home.md)                        | `process.env.HOME` without a fallback                                                            | Automatic               |
 | [no-dev-null](docs/rules/no-dev-null.md)                                        | `"/dev/null"` as a path, `2>/dev/null` in a command                                              | Automatic for the path  |
 | [no-spawn-shim-without-shell](docs/rules/no-spawn-shim-without-shell.md)        | `spawn("npm")`, `spawn("node_modules/.bin/vite")`, also through a helper function                | Reported                |
+| [no-spawn-script-file](docs/rules/no-spawn-script-file.md)                      | `spawn("./bin/cli.js")`, `execFile("./build.sh")`                                                | Reported                |
+| [no-unquoted-path-in-command](docs/rules/no-unquoted-path-in-command.md)        | ``execSync(`${process.execPath} build.js`)``, broken by `C:\Program Files`                       | Reported                |
 | [no-posix-shell-command](docs/rules/no-posix-shell-command.md)                  | `execSync("rm -rf dist")`, `exec("git log \| tail -1")`, `spawn("open")`, single quotes, `$HOME` | Reported                |
 | [no-posix-npm-script](docs/rules/no-posix-shell-command.md#no-posix-npm-script) | `"test": "NODE_ENV=test vitest"` in `package.json`                                               | Reported                |
 | [no-colon-in-filename](docs/rules/no-colon-in-filename.md)                      | `` `run-${date.toISOString()}.log` ``                                                            | Reported                |
@@ -199,8 +201,9 @@ Some holes are only there on Windows, and they get past tests and reviews on oth
 
 Every kind of failure was reproduced on Windows 11 with Node 24; the page of each rule says how it fails.
 
-winproof tries hard not to cry wolf. Code behind a `process.platform` check is left alone, also when the
-check is in a variable, an early `return`, a lookup table or the only caller of the function. Security problems come first in the
+winproof tries hard not to cry wolf. Code that a `process.platform` check keeps away from Windows is left alone, also when the
+check is in a variable, an early `return`, a lookup table or the only caller of the function. The branch that does run on Windows
+is checked. Security problems come first in the
 report, then code that your users run, then your own scripts. Problems in tests, fixtures and benchmarks are counted but not
 shown. The rules were tuned on 130 popular repositories.
 

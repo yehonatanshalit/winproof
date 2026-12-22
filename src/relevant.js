@@ -38,6 +38,12 @@ export const canReport = {
     any(/\bpathname\b/, /\burl\s*(?:\?\.|\.|\[)\s*["'`]?(?:replace|replaceAll|slice|substr|substring)\b/),
   ),
   "no-spawn-shim-without-shell": all(CHILD_PROCESS, SHIM),
+  "no-spawn-script-file": all(CHILD_PROCESS, /\.(?:[cm]?js|sh|bash|zsh|py|rb|pl)["'`]/),
+  "no-unquoted-path-in-command": all(
+    CHILD_PROCESS,
+    any(/\bexec(?:Sync)?\b/, /\bshell\b/),
+    any(NATIVE_PATH, /\bexecPath\b/),
+  ),
   "no-posix-shell-command": all(CHILD_PROCESS, any(/\bexec(?:Sync)?\b/, POSIX_COMMAND)),
   "no-dev-null": any(/dev\\?\/null/),
   "no-process-env-home": all(/\bHOME\b/, /\benv\b/),
@@ -45,7 +51,7 @@ export const canReport = {
   "no-import-absolute-path": all(/\bimport\s*\((?!\s*(?:["']|`[^$]))/, NATIVE_PATH),
   "no-colon-in-filename": all(/\btoISOString\b/, any(PATH_MODULE, FS_MODULE, /\.[a-z][a-z0-9]{1,4}`/i)),
   "no-split-path-by-slash": any(
-    all(/\bsplit["'`\]]*\s*\(\s*["'`]:["'`]/, /\bPATH\b/),
+    all(/\bsplit["'`\]]*\s*\(\s*["'`]:["'`]/, /\b(?:NODE_)?PATH\b/),
     all(NATIVE_PATH, /\b(?:split|indexOf|lastIndexOf)["'`\]]*\s*\(\s*["'`]\\?\/["'`]/),
     all(NATIVE_PATH, /\b(?:startsWith|replace)\b/, /\+\s*["'`]\\?\/["'`]|\}\\?\/`/),
   ),

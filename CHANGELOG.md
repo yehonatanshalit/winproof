@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.4.0
+
+New rules:
+
+- **`no-spawn-script-file`**: `spawn("./bin/cli.js")` and `execFile("./build.sh")`. Windows does not read the `#!` line, so
+  they fail with `EFTYPE`. `winproof run` also finds scripts without an extension.
+- **`no-unquoted-path-in-command`**: ``execSync(`${process.execPath} build.js`)`` is split at the space of
+  `C:\Program Files\nodejs`. Also `spawn(process.execPath, args, { shell: true })`.
+
+Finds more:
+
+- The branch that runs **on** Windows is checked now: `if (process.platform === "win32") spawn("npm")` is wrong exactly
+  there. Before, any check of the platform kept the code around it out of the report.
+- `no-colon-in-path-list`: new lists, such as `process.env.PATH = [a, b].join(":")` and `env: { NODE_PATH: ... }`.
+- `no-split-path-by-slash`: `process.env.NODE_PATH.split(":")`.
+- `no-native-path-in-glob`: the `ignore` option, `patterns` of tinyglobby, and `windowsPathsNoEscape: false`. It no longer
+  reports `fg.convertPathToPattern(path.join(...))`, nor ``glob(`${process.cwd()}/src/*.js`)``, which the package glob
+  understands.
+- `no-file-url-main-guard`: `process.argv[1]` and the URL in constants.
+
+The report:
+
+- Every script in `package.json` that fails has its own line and reason, and not only the first one. They are listed under
+  your own scripts, except `preinstall`, `install` and `postinstall`, which run for your users.
+- The same rule can be explained more than once, when the reasons differ.
+- `--json` has `messageId`, and `script` for a script in `package.json`.
+
 ## 0.3.3
 
 `--fix` is safer. These fixes could change what a program does:

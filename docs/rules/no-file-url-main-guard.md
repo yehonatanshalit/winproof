@@ -23,7 +23,8 @@ escapes, and whenever the file is started through a symlink, the check is false,
 Windows 11 with Node 24 and on macOS in CI.
 
 The rule also reports `import.meta.url.endsWith(process.argv[1])` and
-`.includes(process.argv[1])`, which fail on Windows for the same reason.
+`.includes(process.argv[1])`, which fail on Windows for the same reason, and follows constants:
+`const entry = process.argv[1]`.
 
 ## Fix
 

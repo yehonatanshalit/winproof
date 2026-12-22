@@ -188,6 +188,28 @@ export function isNativePath(node, sourceCode) {
   return false;
 }
 
+/**
+ * True for a path that surely starts at a drive or "/", so that it holds folders this code did not choose:
+ * process.execPath, __dirname, path.resolve(x), path.join(__dirname, x)...
+ */
+export function isAbsolutePath(node, sourceCode) {
+  node = resolveConst(node, sourceCode);
+  if (isProcessMember(node, "execPath")) return true;
+  if (!isNativePath(node, sourceCode)) return false;
+  const fn = pathFunction(node, sourceCode);
+  if (fn === "join" || fn === "normalize" || fn === "dirname") return isAbsolutePath(node.arguments[0], sourceCode);
+  return fn !== "relative";
+}
+
+/** path.join("pkg", "x.js"): the first part is known, and does not make the path absolute. */
+export function isRelativeJoin(node, sourceCode) {
+  node = resolveConst(node, sourceCode);
+  if (!["join", "normalize", "dirname"].includes(pathFunction(node, sourceCode))) return false;
+  const first = resolveConst(node.arguments[0], sourceCode);
+  const text = staticString(first);
+  return text === null ? isRelativeJoin(first, sourceCode) : !/^(?:[\\/]|[a-z]:)/i.test(text);
+}
+
 /** Where an identifier comes from: `{ module, imported }` for a named import, `{ module, whole: true }` for a namespace/default. */
 function resolveBinding(identifier, sourceCode) {
   const def = findVariable(identifier, sourceCode)?.defs[0];
@@ -358,27 +380,94 @@ export function isDynamic(node, sourceCode, depth = 6) {
   }
 }
 
+const WINDOWS_NAMES = new Set(["win32", "windows"]);
+const OTHER_NAMES = new Set("darwin macos linux freebsd openbsd netbsd sunos aix android posix unix".split(" "));
+
 /**
- * True if the code around `node` already treats platforms differently, so Windows is likely handled:
- * an `if`/ternary/`&&`/`switch` on the platform, an earlier `if (isWindows) return`, a table keyed by
- * platform, a function named after one (`openOnMac`), or a function that is only called from such code.
+ * What a condition on the platform gives on Windows: true, false, or null when that is not clear.
+ * `process.platform === "win32"` → true, `!isWindows` → false, `isWindows && force` → null.
+ */
+function onWindows(node, sourceCode) {
+  const name = node.type === "Identifier" ? node.name : (calleeName(node) ?? propertyName(node));
+  const value = resolveConst(node, sourceCode);
+  const result = value === node && name !== null ? null : evaluate(value);
+  if (result !== null || name === null) return result;
+  // isWindows, IS_WIN32 and isMac() that come from elsewhere
+  const word = /^(?:is|on|running_?on)_?([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? "";
+  if (/^win(?:32|64|dows)?$/.test(word)) return true;
+  return /^(?:mac|macos|osx|darwin|linux|posix|unix)$/.test(word) ? false : null;
+
+  function evaluate(test) {
+    if (test.type === "UnaryExpression" && test.operator === "!") {
+      const inner = onWindows(test.argument, sourceCode);
+      return inner === null ? null : !inner;
+    }
+    if (test.type === "LogicalExpression" && test.operator !== "??") {
+      const sides = [onWindows(test.left, sourceCode), onWindows(test.right, sourceCode)];
+      const decides = test.operator === "||";
+      if (sides.includes(decides)) return decides;
+      return sides.includes(null) ? null : !decides;
+    }
+    if (test.type !== "BinaryExpression" || !/^[!=]==?$/.test(test.operator)) return null;
+    const [platform, other] = isPlatformValue(test.left, sourceCode)
+      ? [test.left, test.right]
+      : [test.right, test.left];
+    const system = isPlatformValue(platform, sourceCode) ? staticString(other) : null;
+    if (!WINDOWS_NAMES.has(system) && !OTHER_NAMES.has(system)) return null;
+    return WINDOWS_NAMES.has(system) === test.operator.startsWith("=");
+  }
+}
+
+function calleeName(call) {
+  if (call.type !== "CallExpression") return null;
+  return call.callee.type === "Identifier" ? call.callee.name : propertyName(call.callee);
+}
+
+/** process.platform, os.platform(), and a parameter with that name. */
+function isPlatformValue(node, sourceCode) {
+  const value = resolveConst(node, sourceCode);
+  if (isProcessMember(value, "platform")) return true;
+  return (value.type === "Identifier" ? value.name : (calleeName(value) ?? propertyName(value))) === "platform";
+}
+
+/** True if a `switch` on the platform does not run `child`, one of its cases, on Windows. */
+function isOtherCase(statement, child) {
+  const names = statement.cases.map((c) => (c.test === null ? null : staticString(c.test)));
+  let at = statement.cases.indexOf(child);
+  // case "win32": case "linux": ... runs for both.
+  do {
+    if (WINDOWS_NAMES.has(names[at])) return false;
+    if (names[at] === null) return statement.cases[at].test !== null || names.some((name) => WINDOWS_NAMES.has(name));
+    at--;
+  } while (at >= 0 && !statement.cases[at].consequent.some(alwaysLeaves));
+  return true;
+}
+
+/**
+ * True if Windows does not run the code around `node`, or probably not: another branch of an
+ * `if`/ternary/`&&`/`switch` on the platform, after `if (isWindows) return`, under another key of a table by
+ * platform, in a function named after one (`openOnMac`), or in one that is only called from such code.
+ * Also true when a condition on the platform is not understood.
  */
 export function isInsidePlatformCheck(node, sourceCode, visited = new Set()) {
-  const isPlatformTest = (test) => mentionsPlatform(test, sourceCode);
+  /** True if `test` is about the platform, and does not surely give `wanted` on Windows. */
+  const excludes = (test, wanted) => mentionsPlatform(test, sourceCode) && onWindows(test, sourceCode) !== wanted;
   let child = node;
   for (const ancestor of sourceCode.getAncestors(node).reverse()) {
     if (ancestor.type === "IfStatement" || ancestor.type === "ConditionalExpression") {
-      if (ancestor.test !== child && isPlatformTest(ancestor.test)) return true;
+      if (ancestor.test !== child && excludes(ancestor.test, ancestor.consequent === child)) return true;
     } else if (ancestor.type === "LogicalExpression") {
-      if (ancestor.left !== child && isPlatformTest(ancestor.left)) return true;
+      if (ancestor.left !== child && excludes(ancestor.left, ancestor.operator === "&&")) return true;
     } else if (ancestor.type === "SwitchStatement") {
-      if (ancestor.discriminant !== child && isPlatformTest(ancestor.discriminant)) return true;
+      if (ancestor.discriminant !== child && mentionsPlatform(ancestor.discriminant, sourceCode)) {
+        if (!isPlatformValue(ancestor.discriminant, sourceCode) || isOtherCase(ancestor, child)) return true;
+      }
     } else if (ancestor.type === "Property") {
       const key = ancestor.key.type === "Identifier" ? ancestor.key.name : String(ancestor.key.value ?? "");
-      if (/^(win32|darwin|linux|windows|macos?|posix|unix)$/i.test(key)) return true;
+      if (/^(darwin|linux|macos?|posix|unix)$/i.test(key)) return true;
     } else if (ancestor.type === "BlockStatement" || ancestor.type === "Program") {
       const before = ancestor.body.slice(0, ancestor.body.indexOf(child));
-      if (before.some((s) => s.type === "IfStatement" && isPlatformTest(s.test) && alwaysLeaves(s.consequent))) {
+      if (before.some((s) => s.type === "IfStatement" && alwaysLeaves(s.consequent) && excludes(s.test, false))) {
         return true;
       }
     } else if (/Function/.test(ancestor.type)) {

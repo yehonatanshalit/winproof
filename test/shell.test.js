@@ -50,4 +50,24 @@ describe("checkPackageScripts", () => {
     assert.deepEqual(checkPackageScripts('{"scripts":[]}'), []);
     assert.deepEqual(checkPackageScripts('{"name":"x"}'), []);
   });
+
+  it("finds the name of a script, and not the same text somewhere else", () => {
+    const text = [
+      "{",
+      '  "description": "scripts: \\"build\\" { and [",',
+      '  "wireit": { "scripts": { "build": "x" } },',
+      '  "scripts": {',
+      '    "pretest": "build",',
+      '    "build": "rm -rf dist"',
+      "  }",
+      "}",
+    ];
+    for (const end of ["\n", "\r\n"]) {
+      const [problem, ...rest] = checkPackageScripts(text.join(end));
+      assert.equal(rest.length, 0);
+      assert.deepEqual([problem.name, problem.line, problem.column], ["build", 6, 5]);
+    }
+    const [inOneLine] = checkPackageScripts('{"scripts":{"a":"b","b":"cp x y"}}');
+    assert.deepEqual([inOneLine.line, inOneLine.column], [1, 21]);
+  });
 });
