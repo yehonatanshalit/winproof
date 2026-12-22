@@ -82,6 +82,8 @@ const MESSAGES = {
     `Node refuses to ${fn}() '${command}' without a shell (EINVAL). Use the cross-spawn package (7.1.1 or later).`,
   shim: ({ fn, command }) =>
     `'${command}' is a script here. On Windows it is a .cmd file, and ${fn}() fails with ENOENT. Use the cross-spawn package (7.1.1 or later), or run its JavaScript file with process.execPath.`,
+  "js-file": ({ fn, command }) =>
+    `Windows does not read the '#!' line of '${command}', so ${fn}() fails with EFTYPE. Start Node with it: ${fn}(process.execPath, [file, ...args]).`,
   script: ({ command }) =>
     `'${command}' is a script that starts with '#!', which Windows does not read. Start it with its interpreter, or write it in Node.js.`,
   "missing-program": ({ command }) => `'${command}' does not exist on Windows.`,

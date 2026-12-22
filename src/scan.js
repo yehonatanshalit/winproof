@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { eslintConfig } from "./eslint-config.js";
 import { rules } from "./index.js";
-import { checkPackageScripts, RULE as SCRIPT_RULE, summarizeScripts } from "./package-scripts.js";
+import { checkPackageScripts, RULE as SCRIPT_RULE } from "./package-scripts.js";
 import { mayHaveProblem } from "./relevant.js";
 import { checkFileNames, LINK_RULE, linkMessage } from "./repo-files.js";
 
@@ -124,8 +124,10 @@ export async function scan(targets, { fix = false, tests = false, since, workers
     }
   }
   for (const { file, text } of manifests) {
-    const problems = checkPackageScripts(text).filter((p) => isWanted(file, p.line));
-    if (problems.length > 0) found.push(finding(file, SCRIPT_RULE, summarizeScripts(problems), false));
+    for (const { developer, ...problem } of checkPackageScripts(text)) {
+      if (!isWanted(file, problem.line)) continue;
+      found.push({ ...finding(file, SCRIPT_RULE, problem, false), script: problem.name, developer });
+    }
   }
   const unsafe = [];
   for (const root of roots) unsafe.push(...checkRepository(root, changed));
@@ -171,7 +173,7 @@ function applyFixes(result, isWantedLine) {
   return true;
 }
 
-function finding(file, rule, { line, column, message }, fixable) {
+function finding(file, rule, { line, column, message, messageId = null }, fixable) {
   const name = toSlashes(path.relative(process.cwd(), file));
   const security = Boolean(rules[rule]?.meta.docs.security);
   return {
@@ -181,6 +183,7 @@ function finding(file, rule, { line, column, message }, fixable) {
     column,
     rule,
     message,
+    messageId,
     fixable,
     security,
     developer: DEVELOPER_CODE.test(name),

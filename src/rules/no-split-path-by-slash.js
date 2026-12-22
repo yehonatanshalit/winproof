@@ -18,7 +18,7 @@ export default {
         "On Windows this path uses '\\', so it never contains '{{what}}' followed by '/'. Use path.relative(), or path.sep instead of '/'.",
       search:
         "On Windows this path uses '\\', so {{method}}(\"/\") finds nothing. Use path.basename(), path.dirname() or path.sep.",
-      list: "On Windows PATH is separated by ';', and ':' follows every drive letter. Split at path.delimiter.",
+      list: "On Windows PATH and NODE_PATH are separated by ';', and ':' follows every drive letter. Split at path.delimiter.",
     },
   },
   create(context) {
@@ -57,7 +57,8 @@ export default {
     function isPathVariable(node) {
       node = resolveConst(node, sourceCode);
       if (node?.type === "LogicalExpression") node = node.left;
-      return propertyName(node) === "PATH" && propertyName(node.object) === "env";
+      const name = propertyName(node);
+      return (name === "PATH" || name === "NODE_PATH") && propertyName(node.object) === "env";
     }
 
     /** `${dir}/` or dir + "/" where dir is a native path. */

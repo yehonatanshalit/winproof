@@ -58,6 +58,20 @@ process.getuid?.();`,
   assert.match(stderr, /in code that has its own way/);
 });
 
+it("explains a script that is started by its path", () => {
+  writeFileSync(path.join(folder, "cli.js"), "#!/usr/bin/env node\n", { mode: 0o755 });
+  writeFileSync(path.join(folder, "tool"), "#!/usr/bin/env node\n", { mode: 0o755 });
+  const { stderr } = run(
+    "scripts.mjs",
+    `import { spawn } from "node:child_process";
+for (const file of ["./cli.js", "./tool"])
+  try { spawn(file, []).on("error", () => {}); } catch {}
+const again = "./tool"; try { spawn(again).on("error", () => {}); } catch {}`,
+  );
+  assert.match(stderr, /scripts\.mjs:3 .*\n.*'\.\/cli\.js'.*process\.execPath/);
+  assert.match(stderr, /scripts\.mjs:4 .*\n.*'\.\/tool' is a script that starts with '#!'/);
+});
+
 it("keeps the exit code, the arguments and the errors of the command", () => {
   const { status, stdout } = run(
     "exit.mjs",

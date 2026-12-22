@@ -37,8 +37,9 @@ use `execFile("git", ["commit", "-m", message])` instead of quoting. For the res
 # no-posix-npm-script
 
 The same check for the scripts in `package.json`, which npm runs with `cmd.exe` on Windows. It is part
-of the CLI, not of the ESLint plugin. Each `package.json` is reported once, with the names of the
-scripts that fail.
+of the CLI, not of the ESLint plugin. Each script that fails is
+reported with its own line and reason. `preinstall`, `install` and `postinstall` also run for the people who install the
+package, so they are listed under the code that users run.
 
 ```json
 {

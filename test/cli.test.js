@@ -80,7 +80,7 @@ describe("winproof CLI", () => {
     assert.equal(run([path.join("test", "home.test.mjs")], dir).status, 1);
   });
 
-  it("checks the scripts in package.json and reports each file once", () => {
+  it("reports each script in package.json with its own problem", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
     temps.push(dir);
     const scripts = {
@@ -90,11 +90,26 @@ describe("winproof CLI", () => {
       lint: "eslint 'src/**/*.ts'",
     };
     writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "x", scripts }, null, 2));
-    const [finding, ...rest] = JSON.parse(run(["--json"], dir).stdout);
-    assert.equal(rest.length, 0);
-    assert.equal(finding.rule, "no-posix-npm-script");
-    assert.equal(finding.line, 5);
-    assert.match(finding.message, /npm run clean: .*'rm'.* Also: test, lint\./);
+    const findings = JSON.parse(run(["--json"], dir).stdout);
+    assert.deepEqual(
+      findings.map((f) => [f.rule, f.script, f.line, f.message.match(/'rm'|NODE_ENV|src/)?.[0]]),
+      [
+        ["no-posix-npm-script", "clean", 5, "'rm'"],
+        ["no-posix-npm-script", "test", 6, "NODE_ENV"],
+        ["no-posix-npm-script", "lint", 7, "src"],
+      ],
+    );
+  });
+
+  it("explains the same problem once, and shows install scripts to users first", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    const scripts = { clean: "rm -rf dist", reset: "rm -rf data", copy: "cp a b", postinstall: "touch ready" };
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "x", scripts }, null, 2));
+    const { stdout } = run([], dir);
+    assert.equal(stdout.match(/Windows has no 'rm' command/g)?.length, 1, stdout);
+    assert.match(stdout, /Windows has no 'cp' command/);
+    assert.match(stdout, /Code that users run \(1\)[^]*postinstall[^]*Your own scripts and settings \(3\)[^]*reset/);
   });
 
   it("prints its version", () => {

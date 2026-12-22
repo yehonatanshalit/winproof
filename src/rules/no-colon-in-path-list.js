@@ -23,11 +23,13 @@ export default {
       // `${bin}:${process.env.PATH}`
       TemplateLiteral(node) {
         const at = node.expressions.findIndex((value, i) => listVariable(value) && isJoined(node.quasis, i));
-        if (at === -1 || isInsidePlatformCheck(node, sourceCode)) return;
+        const isList = node.expressions.length > 1 && node.quasis.slice(1, -1).some((q) => q.value.raw === ":");
+        const name = at === -1 ? isList && destination(node) : listVariable(node.expressions[at]);
+        if (!name || isInsidePlatformCheck(node, sourceCode)) return;
         context.report({
           node,
           messageId: "list",
-          data: { name: listVariable(node.expressions[at]) },
+          data: { name },
           fix: (fixer) => {
             const colons = node.quasis.map(colonsIn);
             // A list with half of its colons replaced is still broken.
@@ -67,7 +69,7 @@ export default {
         if (propertyName(node.callee) !== "join" || !separator || staticString(separator) !== ":") return;
         const list = resolveConst(node.callee.object, sourceCode);
         if (list.type !== "ArrayExpression") return;
-        const name = list.elements.map((e) => e && listVariable(e)).find(Boolean);
+        const name = list.elements.map((e) => e && listVariable(e)).find(Boolean) ?? destination(node);
         if (!name || isInsidePlatformCheck(node, sourceCode)) return;
         context.report({
           node,
@@ -100,6 +102,18 @@ export default {
       const start = quasi.range[0] + (/[`}]/.test(sourceCode.text[quasi.range[0]]) ? 1 : 0);
       if (!sourceCode.text.startsWith(raw, start) || /\s|:\/\/|(?:^|[^\w])[a-z]:[\\/]/i.test(raw)) return null;
       return [...raw.matchAll(/:/g)].map((match) => start + match.index);
+    }
+
+    /** "PATH" for the value of `process.env.PATH = value` and of `env: { PATH: value }`. */
+    function destination(node) {
+      const { parent } = node;
+      if (parent.type === "AssignmentExpression" && parent.right === node) return listVariable(parent.left);
+      if (parent.type !== "Property" || parent.value !== node || parent.computed) return null;
+      const name = parent.key.name ?? parent.key.value;
+      const owner = parent.parent.parent;
+      const ownerName =
+        owner.type === "Property" ? owner.key.name : owner.type === "VariableDeclarator" && owner.id.name;
+      return (name === "PATH" || name === "NODE_PATH") && /env$/i.test(ownerName || "") ? name : null;
     }
 
     /** "PATH" for process.env.PATH, env.PATH ?? "" and the like. */

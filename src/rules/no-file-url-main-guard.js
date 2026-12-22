@@ -1,4 +1,12 @@
-import { containsNode, isArgv1, isImportMetaUrl, moduleFunction, propertyName, staticString } from "../utils/ast.js";
+import {
+  containsNode,
+  isArgv1 as isExactArgv1,
+  isImportMetaUrl,
+  moduleFunction,
+  propertyName,
+  resolveConst,
+  staticString,
+} from "../utils/ast.js";
 import { addImports, isNameTaken } from "../utils/imports.js";
 
 const COMPARISONS = new Set(["===", "==", "!==", "!="]);
@@ -27,6 +35,9 @@ export default {
   create(context) {
     const sourceCode = context.sourceCode;
     const keys = sourceCode.visitorKeys;
+
+    /** process.argv[1], also behind `const entry = process.argv[1]`. */
+    const isArgv1 = (node) => isExactArgv1(resolveConst(node, sourceCode));
 
     /** A string built from "file://" and something that contains process.argv[1]. */
     function isHandBuiltUrl(node) {
@@ -89,7 +100,7 @@ export default {
       return (
         real?.type === "CallExpression" &&
         moduleFunction(real.callee, FS, sourceCode) === "realpathSync" &&
-        isArgv1(real.arguments[0])
+        isExactArgv1(real.arguments[0])
       );
     }
 
@@ -134,11 +145,12 @@ export default {
           : isImportMetaUrl(node.right)
             ? [node.right, node.left]
             : [null, null];
-        if (!urlSide || !isHandBuiltUrl(other)) return;
+        const url = other && resolveConst(other, sourceCode);
+        if (!urlSide || !isHandBuiltUrl(url)) return;
         context.report({
           node,
           messageId: "handBuilt",
-          fix: isSimpleForm(other) ? fixTo(node.operator.startsWith("!"), node) : null,
+          fix: isSimpleForm(url) ? fixTo(node.operator.startsWith("!"), node) : null,
         });
       },
       CallExpression(node) {

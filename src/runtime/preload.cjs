@@ -129,16 +129,26 @@ function checkShell(command, fn, options) {
   if (problem) report("shell", fn, { command: command.slice(0, 200), problem }, "caller");
 }
 
-/** Why Windows cannot start `command` without a shell: "batch", "shim", "script", "missing-program", or null. */
+/** Why Windows cannot start `command` without a shell: "batch", "shim", "js-file", "script", "missing-program", or null. */
 function programProblem(command, options) {
   if (/\.(?:cmd|bat)$/i.test(command)) return "batch";
   if (/^\/(?:usr\/(?:local\/)?)?s?bin\//.test(command)) return "missing-program";
   const file = findProgram(command, options);
-  if (!file) return null;
-  if (process.platform === "win32") return /\.(?:cmd|bat)$/i.test(file) ? "shim" : null;
+  if (!file) {
+    // "bin/run", with a "#!" line and no extension
+    const cwd = option(options, "cwd");
+    const exact = path.resolve(typeof cwd === "string" ? cwd : ".", command);
+    const isScript = /[\\/]/.test(command) && statSync(exact, { throwIfNoEntry: false })?.isFile();
+    return isScript && startsWithShebang(exact) ? "script" : null;
+  }
+  if (process.platform === "win32") {
+    if (/\.[cm]?js$/i.test(file)) return "js-file";
+    return /\.(?:cmd|bat)$/i.test(file) ? "shim" : null;
+  }
   const real = realpathSync(file);
   if (!startsWithShebang(real)) return null;
-  // npm, and everything in node_modules/.bin, becomes a .cmd file there.
+  // By its own name, "./cli.js", it stays what it is. npm, and what is in node_modules/.bin, becomes a .cmd file.
+  if (/\.[cm]?js$/.test(command)) return "js-file";
   return /[\\/]node_modules[\\/]/.test(real) || /\.[cm]?js$/.test(real) ? "shim" : "script";
 }
 

@@ -15,10 +15,12 @@ import noPowershellInterpolation from "./rules/no-powershell-interpolation.js";
 import noProcessEnvHome from "./rules/no-process-env-home.js";
 import noSlashAsAbsolutePath from "./rules/no-slash-as-absolute-path.js";
 import noSlashOnlyPathCheck from "./rules/no-slash-only-path-check.js";
+import noSpawnScriptFile from "./rules/no-spawn-script-file.js";
 import noSpawnShimWithoutShell from "./rules/no-spawn-shim-without-shell.js";
 import noSplitPathBySlash from "./rules/no-split-path-by-slash.js";
 import noSymlinkWithoutFallback from "./rules/no-symlink-without-fallback.js";
 import noUnescapedShellArgs from "./rules/no-unescaped-shell-args.js";
+import noUnquotedPathInCommand from "./rules/no-unquoted-path-in-command.js";
 import noUrlPathnameAsPath from "./rules/no-url-pathname-as-path.js";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -27,6 +29,8 @@ const rules = {
   "no-file-url-main-guard": noFileUrlMainGuard,
   "no-url-pathname-as-path": noUrlPathnameAsPath,
   "no-spawn-shim-without-shell": noSpawnShimWithoutShell,
+  "no-spawn-script-file": noSpawnScriptFile,
+  "no-unquoted-path-in-command": noUnquotedPathInCommand,
   "no-dev-null": noDevNull,
   "no-process-env-home": noProcessEnvHome,
   "no-import-absolute-path": noImportAbsolutePath,

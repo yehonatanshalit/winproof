@@ -127,8 +127,11 @@ function report({ findings, hidden, scanned, unparsed, fixed }) {
     ["Code that users run", findings.filter((f) => !f.security && !f.developer)],
     ["Your own scripts and settings", findings.filter((f) => f.developer)],
   ].filter(([, list]) => list.length > 0);
-  // Each rule is explained where it comes up first. After that the line of code says enough.
+  // Each problem is explained where it comes up first. After that the line of code says enough.
   const explained = new Set();
+  // Rules about commands have one message for many commands: "Windows has no 'rm' command", "no 'cp' command".
+  const kindOf = (f) =>
+    /^no-posix-(?:npm-script|shell-command)$/.test(f.rule) ? f.message : `${f.rule} ${f.messageId}`;
   for (const [title, list] of sections) {
     out.write(`\n${bold(`${title} (${list.length})`)}\n`);
     const byFile = new Map();
@@ -138,8 +141,8 @@ function report({ findings, hidden, scanned, unparsed, fixed }) {
       for (const f of inFile) {
         out.write(`  ${f.line}:${f.column}  ${f.rule}${f.fixable ? " (fixable)" : ""}\n`);
         if (f.code) out.write(`    ${dim(f.code)}\n`);
-        if (!explained.has(f.rule) || f.code === null) out.write(`    ${f.message}\n`);
-        explained.add(f.rule);
+        if (!explained.has(kindOf(f)) || f.code === null) out.write(`    ${f.message}\n`);
+        explained.add(kindOf(f));
       }
     }
   }
