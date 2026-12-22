@@ -31,4 +31,8 @@ import { pathToFileURL } from "node:url";
 const config = await import(pathToFileURL(path.resolve("app.config.js")).href);
 ```
 
-`winproof --fix` does this, and keeps a `?query` after the path outside of the call.
+`winproof --fix` does this, and keeps a `?query` or `#fragment` after the path outside of the call. When it is not
+clear where the path ends, as in `path.resolve(file) + suffix`, it only reports.
+
+`import(path.join("pkg", "plugin.js"))` is reported without a fix: it can name a file in a package, which has to be
+written with `/`.

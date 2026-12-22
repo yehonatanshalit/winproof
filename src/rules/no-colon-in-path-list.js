@@ -22,52 +22,42 @@ export default {
     return {
       // `${bin}:${process.env.PATH}`
       TemplateLiteral(node) {
-        node.expressions.forEach((value, i) => {
-          const name = listVariable(value);
-          if (!name) return;
-          const before = node.quasis[i];
-          const after = node.quasis[i + 1];
-          const quasi =
-            before.value.raw.endsWith(":") && (i > 0 || before.value.raw.length > 1)
-              ? before
-              : after.value.raw.startsWith(":") && (i < node.expressions.length - 1 || after.value.raw.length > 1)
-                ? after
-                : null;
-          if (!quasi || isInsidePlatformCheck(node, sourceCode)) return;
-          context.report({
-            node,
-            messageId: "list",
-            data: { name },
-            fix: (fixer) => {
-              const delimiter = useBuiltin(context, fixer, "path", "delimiter");
-              if (!delimiter) return null;
-              // The range of a quasi starts at the "`" or "}" before its text.
-              const start = quasi === before ? value.range[0] - 3 : value.range[1] + 1;
-              if (sourceCode.text[start] !== ":") return null;
-              return [...delimiter.fixes, fixer.replaceTextRange([start, start + 1], `\${${delimiter.local}}`)];
-            },
-          });
+        const at = node.expressions.findIndex((value, i) => listVariable(value) && isJoined(node.quasis, i));
+        if (at === -1 || isInsidePlatformCheck(node, sourceCode)) return;
+        context.report({
+          node,
+          messageId: "list",
+          data: { name: listVariable(node.expressions[at]) },
+          fix: (fixer) => {
+            const colons = node.quasis.map(colonsIn);
+            // A list with half of its colons replaced is still broken.
+            if (colons.includes(null)) return null;
+            const delimiter = useBuiltin(context, fixer, "path", "delimiter");
+            if (!delimiter) return null;
+            const replace = (start) => fixer.replaceTextRange([start, start + 1], `\${${delimiter.local}}`);
+            return [...delimiter.fixes, ...colons.flat().map(replace)];
+          },
         });
       },
       // bin + ":" + process.env.PATH
       BinaryExpression(node) {
-        if (node.operator !== "+") return;
-        const name = listVariable(node.right) ?? listVariable(node.left);
-        if (!name) return;
-        const colon =
-          node.left.type === "BinaryExpression" && staticString(node.left.right) === ":"
-            ? node.left.right
-            : node.parent.type === "BinaryExpression" && node.parent.left === node && staticString(node.right) === ":"
-              ? node.right
-              : null;
-        if (!colon || isInsidePlatformCheck(node, sourceCode)) return;
+        if (node.operator !== "+" || isSum(node.parent)) return;
+        const parts = flattenSum(node);
+        const isColon = (part) => part !== undefined && staticString(part) === ":";
+        const at = parts.findIndex((part, i) => listVariable(part) && (isColon(parts[i - 1]) || isColon(parts[i + 1])));
+        // "PATH" + ":" + process.env.PATH
+        const isLabel = at === 2 && !isColon(parts[3]) && isWord(staticString(parts[0]));
+        if (at === -1 || isLabel || isInsidePlatformCheck(node, sourceCode)) return;
         context.report({
           node,
           messageId: "list",
-          data: { name },
+          data: { name: listVariable(parts[at]) },
           fix: (fixer) => {
+            const others = parts.filter((part) => !isColon(part));
+            if (others.some((part) => (staticString(part) ?? "").includes(":"))) return null;
             const delimiter = useBuiltin(context, fixer, "path", "delimiter");
-            return delimiter && [...delimiter.fixes, fixer.replaceText(colon, delimiter.local)];
+            const replace = (part) => fixer.replaceText(part, delimiter.local);
+            return delimiter && [...delimiter.fixes, ...parts.filter(isColon).map(replace)];
           },
         });
       },
@@ -91,6 +81,27 @@ export default {
       },
     };
 
+    /** True if a ':' that separates two folders comes right before or after value `i` of a template. */
+    function isJoined(quasis, i) {
+      const before = /(?:^|:)([^:]*):$/.exec(quasis[i].value.raw);
+      const after = /^:([^:]*)(?::|$)/.exec(quasis[i + 1].value.raw);
+      const isLast = i + 1 === quasis.length - 1;
+      // Next to a value, `${dir}bin:`, the text goes on from it. Alone it has to be a folder: `PATH:` is a label.
+      const isFolder = (text, isAlone) => !/\s/.test(text) && (!isAlone || /[\\/~]|^\./.test(text));
+      if (before && isFolder(before[1], i === 0 || before[0].length < quasis[i].value.raw.length)) return true;
+      return after !== null && isFolder(after[1], isLast || after[1] !== "");
+    }
+
+    /** Where the ':' of a part of a template are in the file, or null if one of them may not separate folders. */
+    function colonsIn(quasi) {
+      const { raw } = quasi.value;
+      if (!raw.includes(":")) return [];
+      // The range of a quasi starts at the "`" or "}" before its text.
+      const start = quasi.range[0] + (/[`}]/.test(sourceCode.text[quasi.range[0]]) ? 1 : 0);
+      if (!sourceCode.text.startsWith(raw, start) || /\s|:\/\/|(?:^|[^\w])[a-z]:[\\/]/i.test(raw)) return null;
+      return [...raw.matchAll(/:/g)].map((match) => start + match.index);
+    }
+
     /** "PATH" for process.env.PATH, env.PATH ?? "" and the like. */
     function listVariable(node) {
       node = resolveConst(node, sourceCode);
@@ -100,3 +111,16 @@ export default {
     }
   },
 };
+
+function isSum(node) {
+  return node.type === "BinaryExpression" && node.operator === "+";
+}
+
+/** a + ":" + b → [a, ":", b] */
+function flattenSum(node) {
+  return isSum(node) ? [...flattenSum(node.left), ...flattenSum(node.right)] : [node];
+}
+
+function isWord(text) {
+  return text !== null && /^[^\\/~.]+$/.test(text);
+}

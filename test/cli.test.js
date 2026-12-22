@@ -154,6 +154,21 @@ describe("winproof CLI", () => {
     assert.doesNotMatch(rest.join(), /\/dev\/null/);
   });
 
+  it("--fix leaves files for one other system alone, like the report does", () => {
+    const code = 'export const a = "/dev/null";\n';
+    const names = ["open.linux.mjs", "src/darwin/open.js"];
+    const dir = repository({ "a.js": "" });
+    for (const name of names) {
+      mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+      writeFileSync(path.join(dir, name), code);
+    }
+    for (const args of [[], ["--fix"], ["--fix", "--since", "HEAD"]]) {
+      const r = run(args, dir);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      for (const name of names) assert.equal(readFileSync(path.join(dir, name), "utf8"), code);
+    }
+  });
+
   it("shows security first, then what users run, then scripts, and explains each rule once", () => {
     const shell =
       'import { spawn } from "node:child_process";\nexport const f = (args) => spawn("npm", args, { shell: true });\n';

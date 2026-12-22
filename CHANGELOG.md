@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.3
+
+`--fix` is safer. These fixes could change what a program does:
+
+- `no-file-url-main-guard` could call another function of the file instead of its own helper, when that function
+  mentioned `import.meta.url` and `realpathSync(process.argv[1])`. It now only uses exactly the helper it wrote.
+- `no-import-absolute-path` put a query inside the path: `import(path.resolve(file) + "?v=1")` then looked for a file
+  with `%3Fv=1` in its name. The query now stays outside, and when it is not clear where the path ends there is no fix.
+  `import(path.join("pkg", "plugin.js"))` has its own message and no fix, because it can name a file in a package.
+- `no-colon-in-path-list` replaced only one `:` in a list with several, and one in a text such as
+  `` `PATH:${process.env.PATH}` ``.
+- Files for one other system, such as `open.linux.js`, were left out of the report but still rewritten.
+
+Also:
+
+- Code in a function such as `machineInfo` or `createHmac` was skipped, because of the "mac" in its name.
+- `import(require.resolve("node:fs"))` is no longer reported.
+
 ## 0.3.2
 
 - `no-dev-null` no longer reports `/dev/null` as the value of a `GIT_*` variable, such as `GIT_CONFIG_GLOBAL` or

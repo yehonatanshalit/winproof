@@ -105,3 +105,15 @@ esm.run("no-spawn-shim-without-shell (wrappers and node_modules/.bin)", rule, {
     },
   ],
 });
+
+const inFunction = (name) =>
+  `import { spawn } from "child_process";\nexport function ${name}() {\n  spawn("npm", ["ci"]);\n}`;
+
+esm.run("no-spawn-shim-without-shell (names of functions)", rule, {
+  valid: ["openOnMac", "mac_open", "macInstall", "installMacOS", "runLinux", "unixOnly"].map(inFunction),
+  // "mac" inside another word is not the system
+  invalid: ["machineInfo", "createHmac", "stateMachine", "runMacro"].map((name) => ({
+    code: inFunction(name),
+    errors: 1,
+  })),
+});

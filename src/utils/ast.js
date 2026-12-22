@@ -268,7 +268,9 @@ function unwrapRequire(node) {
 }
 
 const PLATFORM_TEST = /process\.platform|\bplatform\b|win32|is_?(win(dows|32)?|mac(os)?|darwin|linux|posix|unix)\b/i;
-const PLATFORM_NAME = /win(dows|32)|darwin|mac(os)?|linux|posix|unix/i;
+const PLATFORM_NAME = /win(?:dows|32)|darwin|macos|linux|posix|unix/i;
+// "mac" only counts as a word of its own: openOnMac and mac_open, but not machineInfo or createHmac.
+const MAC_WORD = /(?:^|[^A-Za-z])(?:[mM]ac(?![a-z])|MAC(?![A-Za-z]))|[a-z]Mac(?![a-z])/;
 
 /** True for `process.platform === "win32"`, and for `windows` when `const windows = process.platform === "win32"`. */
 export function mentionsPlatform(node, sourceCode) {
@@ -382,7 +384,7 @@ export function isInsidePlatformCheck(node, sourceCode, visited = new Set()) {
     } else if (/Function/.test(ancestor.type)) {
       const id = ancestor.id ?? (ancestor.parent?.type === "VariableDeclarator" ? ancestor.parent.id : null);
       if (id?.type === "Identifier") {
-        if (PLATFORM_NAME.test(id.name)) return true;
+        if (PLATFORM_NAME.test(id.name) || MAC_WORD.test(id.name)) return true;
         if (isOnlyCalledInsidePlatformChecks(id, sourceCode, visited)) return true;
       }
     }

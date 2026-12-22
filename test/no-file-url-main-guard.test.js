@@ -118,3 +118,39 @@ ts.run("no-file-url-main-guard (TypeScript)", rule, {
     },
   ],
 });
+
+const guard = "if (import.meta.url === `file://${process.argv[1]}`) main();";
+const named = 'import { realpathSync } from "node:fs";\nimport { pathToFileURL } from "node:url";';
+
+esm.run("no-file-url-main-guard (only its own helper is used again)", rule, {
+  valid: [],
+  invalid: [
+    ...[
+      // mentions the same things, and returns nothing
+      "function debug() {\n  console.log(import.meta.url, realpathSync(process.argv[1]));\n}",
+      // the opposite answer
+      helper().replace("===", "!=="),
+      helper().replace("return false", "return true"),
+      helper().replace("isMainModule()", "isMainModule(strict)"),
+      helper().replace("function", "async function"),
+    ].map((other) => {
+      const name = other.includes("isMainModule") ? "isEntryModule" : "isMainModule";
+      return {
+        code: `${named}\n${other}\n${guard}`,
+        output: `${named}\n\n${helper(name)}\n${other}\nif (${name}()) main();`,
+        errors: [{ messageId: "handBuilt" }],
+      };
+    }),
+    {
+      code: `${named}\n${helper()}\n${guard}`,
+      output: `${named}\n${helper()}\nif (isMainModule()) main();`,
+      errors: [{ messageId: "handBuilt" }],
+    },
+    {
+      // here the name means something else
+      code: `${named}\n${helper()}\nexport function start(isMainModule) {\n  ${guard}\n}`,
+      output: `${named}\n\n${helper("isEntryModule")}\n${helper()}\nexport function start(isMainModule) {\n  if (isEntryModule()) main();\n}`,
+      errors: [{ messageId: "handBuilt" }],
+    },
+  ],
+});

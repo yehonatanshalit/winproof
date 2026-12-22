@@ -13,4 +13,5 @@ not exist, so programs in both are not found.
 
 ## Fix
 
-Automatic: `` `${bin}${path.delimiter}${process.env.PATH}` ``.
+Automatic: `` `${bin}${path.delimiter}${process.env.PATH}` ``. Every `:` of the list is replaced. If one of them may mean
+something else, as in `http://` or `C:\`, the list is reported without a fix.
