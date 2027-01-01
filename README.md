@@ -1,11 +1,10 @@
 # winproof
 
-**Finds Node.js code that breaks on Windows, security holes included, while you work on a Mac or Linux.**
+**Finds Node.js code that breaks on Windows, while you work on a Mac or Linux.**
 
-![A repository is cloned on Windows. CLAUDE.md is a symlink, so it contains only the text "AGENTS.md". winproof reports it, the file is changed to "@AGENTS.md", and winproof finds nothing.](https://raw.githubusercontent.com/yehonatanshalit/winproof/main/docs/media/demo.gif)
-
-You work on a Mac. CI runs on Linux. Then someone starts your CLI or MCP server on Windows, and nothing
-happens: no error, exit code 0. Or a path check that stops `../` lets `..\` through. winproof finds these in two ways:
+We checked the command line tools of 200 popular JavaScript and TypeScript projects. **37 of them had a bug that breaks
+something for people on Windows** ([how we counted](bench/200-projects.md)). On macOS and Linux the same code works, so nobody
+notices. Check your own project, with nothing to set up:
 
 ```sh
 npx winproof                # reads your code
@@ -15,26 +14,28 @@ npx winproof run npm test   # watches your program while it runs
 ```console
 $ npx winproof
 
-Security (1)
-
-src/server.mjs
-  18:7  no-slash-only-path-check (fixable)
-    if (relative.startsWith("../")) throw new Error("outside");
-    On Windows this path has '\' in it, so it never starts with '../', and a path outside the folder passes this check. ...
-
-Code that users run (1)
+Code that users run (2)
 
 src/cli.mjs
-  41:5  no-file-url-main-guard (fixable)
+  4:10  no-spawn-shim-without-shell
+    return spawn("npm", ["install"], { cwd: dir, stdio: "inherit" });
+    On Windows 'npm' is a .cmd shim, not an executable: spawn() without a shell fails with ENOENT. ...
+  11:5  no-file-url-main-guard (fixable)
     if (import.meta.url === `file://${process.argv[1]}`) {
     This main-module check is never true on Windows ...
 
-2 problems in 2 files, 2 fixable with --fix.
+2 problems in 1 file, 1 fixable with --fix.
 ```
 
-It found [a bug in AWS's Device Farm action](https://github.com/aws-actions/aws-devicefarm-mobile-device-testing/pull/89):
-on Windows runners the action did nothing and still reported success.
-[Fixed in v3.4](https://github.com/aws-actions/aws-devicefarm-mobile-device-testing/releases/tag/v3.4).
+Bugs it found that are fixed and released:
+
+- **AWS Device Farm action:** on Windows runners it did nothing and still reported success.
+  [Fixed in v3.4](https://github.com/aws-actions/aws-devicefarm-mobile-device-testing/releases/tag/v3.4).
+- **React Email:** `email start` crashed on Windows with `spawn npx ENOENT`.
+  [Fixed in 6.11.24](https://github.com/resend/react-email/pull/4037).
+
+It is a command line tool, an [ESLint and oxlint plugin](#eslint-9-and-later), a [GitHub Action](#in-ci) and a
+[Claude Code plugin](#with-claude-code).
 
 ## Watch it while it runs
 
@@ -70,6 +71,8 @@ file that holds the path of its target. If `CLAUDE.md` is a link to `AGENTS.md`,
 is all your AI agent gets to read. We looked at 130 popular repositories in December 2026: **27 of them keep instructions
 or skills for AI agents (CLAUDE.md, AGENTS.md or skills folders) behind such links.** For Claude the fix is one line: write
 `@AGENTS.md` in `CLAUDE.md`. A skills folder has to be a real folder.
+
+![A repository is cloned on Windows. CLAUDE.md is a symlink, so it contains only the text "AGENTS.md". winproof reports it, the file is changed to "@AGENTS.md", and winproof finds nothing.](https://raw.githubusercontent.com/yehonatanshalit/winproof/main/docs/media/demo.gif)
 
 ## With Claude Code
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, it } from "node:test";
@@ -27,6 +27,17 @@ function hook(cwd, tool_input, { script = [bin, "hook"], env = {} } = {}) {
 }
 
 const BROKEN = "export const home = process.env.HOME;\n";
+
+describe("Claude Code plugin", () => {
+  it("runs the version it is released with", () => {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    const manifest = JSON.parse(
+      readFileSync(new URL("../claude-plugin/.claude-plugin/plugin.json", import.meta.url), "utf8"),
+    );
+    assert.equal(manifest.version, version);
+    assert.ok(readFileSync(pluginHook, "utf8").includes(`winproof@${version} hook`));
+  });
+});
 
 describe("winproof hook", () => {
   it("exits 2 and tells the agent what to fix after a file is written", () => {
