@@ -11,9 +11,12 @@ inputs:
   since:
     description: Only report lines changed since this ref. On pull requests the default is the base branch; set it to "all" to check everything.
     default: ""
+  users-only:
+    description: Set to "true" to leave out your own scripts and settings, and only report what people who use the project run
+    default: "false"
   version:
     description: winproof version to run
-    default: "0.4.1"
+    default: "0.4.2"
 runs:
   using: composite
   steps:
@@ -21,6 +24,7 @@ runs:
       env:
         INPUT_PATHS: ${{ inputs.paths }}
         INPUT_SINCE: ${{ inputs.since }}
+        INPUT_USERS_ONLY: ${{ inputs.users-only }}
         INPUT_VERSION: ${{ inputs.version }}
         BASE_SHA: ${{ github.event.pull_request.base.sha }}
       run: |
@@ -33,5 +37,6 @@ runs:
         fi
         args=()
         if [ -n "$since" ] && [ "$since" != "all" ]; then args+=(--since "$since"); fi
+        if [ "$INPUT_USERS_ONLY" = "true" ]; then args+=(--users-only); fi
         read -r -a paths <<< "$INPUT_PATHS"
         npx --yes "winproof@$INPUT_VERSION" "${args[@]}" "${paths[@]}"
