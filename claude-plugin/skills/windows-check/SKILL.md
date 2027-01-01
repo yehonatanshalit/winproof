@@ -6,7 +6,8 @@ description: Find and fix Node.js code that breaks on Windows. Use when the user
 # Check a Node.js project for Windows problems
 
 1. Run `npx --yes winproof --json` in the project root. Exit code 1 means problems were found.
-   Add `--since main` to look only at the lines changed on this branch.
+   Add `--since main` to look only at the lines changed on this branch, and `--users-only` to leave out
+   the project's own scripts.
 2. Show the user what was found, grouped by rule, before changing anything. Say which findings
    affect people who use the project, and which only affect its own developers (build and
    release scripts).

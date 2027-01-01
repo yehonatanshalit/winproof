@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+- New option `--users-only`: leaves out your own scripts and settings, so that only problems in what the people who use your
+  project run are reported and decide the exit code. `--fix` leaves those files alone too. The GitHub Action has it as
+  `users-only: true`.
+- An install script in `examples/package.json`, `docs/package.json` and similar folders is listed under your own scripts.
+- Scanning a folder elsewhere, such as `winproof ../tools/app`, no longer lists all its code under your own scripts.
+
 ## 0.4.1
 
 Fewer false alarms. This version was compared with 0.4.0 on 200 popular open source projects: it reports 21% less in the

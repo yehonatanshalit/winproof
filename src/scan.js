@@ -43,11 +43,13 @@ const ONE_PLATFORM = /(?:^|[\\/.-])(?:linux|macos|darwin|posix|unix)(?:[\\/]|\.[
  * Scans files and folders.
  *
  * @param {string[]} targets files or folders
- * @param {{ fix?: boolean, tests?: boolean, since?: string, workers?: number }} [options] `since` is a git ref: only
- *   problems on lines changed after the branch left it are returned. `workers` overrides how many are used.
- * @returns {Promise<{ findings: object[], hidden: number, scanned: number, unparsed: number, fixed: number }>}
+ * @param {{ fix?: boolean, tests?: boolean, usersOnly?: boolean, since?: string, workers?: number }} [options] `since` is
+ *   a git ref: only problems on lines changed after the branch left it are returned. `usersOnly` leaves out scripts and
+ *   settings that only the project's own developers run. `workers` overrides how many are used.
+ * @returns {Promise<{ findings: object[], hidden: number, own: number, scanned: number, unparsed: number, fixed: number }>}
+ *   `hidden` counts the problems left out because they are in tests, `own` the ones left out by `usersOnly`.
  */
-export async function scan(targets, { fix = false, tests = false, since, workers } = {}) {
+export async function scan(targets, { fix = false, tests = false, usersOnly = false, since, workers } = {}) {
   const roots = targets.map((target) => path.resolve(target));
   let changed = since === undefined ? null : changedLines(since, roots[0]);
 
@@ -59,6 +61,12 @@ export async function scan(targets, { fix = false, tests = false, since, workers
       const inside = toSlashes(path.relative(root, file));
       return inside.startsWith("../") || path.isAbsolute(inside) || TEST_CODE.test(inside);
     });
+  // By the name from the current folder, or from the scanned one when that is elsewhere: ../tools/app is not a script.
+  const isDeveloperCode = (file) => {
+    const from = [process.cwd(), ...roots].find((dir) => dir !== file && isInside(dir, file)) ?? path.dirname(file);
+    return DEVELOPER_CODE.test(toSlashes(path.relative(from, file)));
+  };
+  const isFixable = (file) => !isHidden(file) && !(usersOnly && isDeveloperCode(file));
   const isWanted = (file, line) => !changed || Boolean(changed.get(normalize(file))?.(line));
 
   let all = [...new Set(roots.flatMap(collectFiles))];
@@ -98,7 +106,7 @@ export async function scan(targets, { fix = false, tests = false, since, workers
     // an import and move the lines, so after each round git is asked again which lines are new.
     const rewritten = new Set();
     for (let round = 0; round < 10; round++) {
-      const open = results.filter((r) => !isHidden(r.filePath) && applyFixes(r, (line) => isWanted(r.filePath, line)));
+      const open = results.filter((r) => isFixable(r.filePath) && applyFixes(r, (line) => isWanted(r.filePath, line)));
       if (open.length === 0) break;
       changed = changedLines(since, roots[0]);
       for (const { filePath: file } of open) {
@@ -110,7 +118,7 @@ export async function scan(targets, { fix = false, tests = false, since, workers
     }
     fixed = rewritten.size;
   } else if (fix) {
-    const write = results.filter((r) => r.output !== undefined && !isHidden(r.filePath));
+    const write = results.filter((r) => r.output !== undefined && isFixable(r.filePath));
     await ESLint.outputFixes(write);
     fixed = write.length;
   }
@@ -135,17 +143,20 @@ export async function scan(targets, { fix = false, tests = false, since, workers
   found.push(
     ...unsafe.map((u) => {
       const f = finding(u.path, u.rule, { line: 1, column: 1, message: u.message }, false);
-      return { ...f, developer: f.developer || Boolean(u.developer), always: u.certain };
+      return { ...f, developer: Boolean(u.developer), always: u.certain };
     }),
   );
+  for (const f of found) f.developer ||= isDeveloperCode(f.path);
   const order = (f) => (f.security ? 0 : 1) + (f.developer ? 2 : 0);
-  const findings = found
-    .filter((f) => f.always || !isHidden(f.path))
+  const visible = found.filter((f) => f.always || !isHidden(f.path));
+  const findings = visible
+    .filter((f) => f.always || !usersOnly || !f.developer)
     .map(({ always: _, ...f }) => ({ ...f, code: codeAt(f) }))
     .sort((a, b) => order(a) - order(b));
   return {
     findings,
-    hidden: found.length - findings.length,
+    hidden: found.length - visible.length,
+    own: visible.length - findings.length,
     scanned,
     unparsed: results.filter(isParseFailure).length,
     fixed,
@@ -186,7 +197,7 @@ function finding(file, rule, { line, column, message, messageId = null }, fixabl
     messageId,
     fixable,
     security,
-    developer: DEVELOPER_CODE.test(name),
+    developer: false,
   };
 }
 

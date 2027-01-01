@@ -120,6 +120,19 @@ whole repository.
 On a pull request it only reports lines that the pull request changes, as annotations on those lines, so you can
 add it to an old project without fixing everything first. Runs on Linux runners.
 
+To fail only on what reaches the people who use your project, and not on your own build and release scripts:
+
+```yaml
+- uses: yehonatanshalit/winproof@v0
+  with:
+    users-only: true
+```
+
+Your own scripts are `package.json` scripts that do not run on install, and files in folders such as `scripts/`, `tools/`,
+`examples/` and `docs/`. The same option on the command line is `--users-only`.
+
+winproof needs no ESLint config and changes none, so it also works next to Biome or any other linter.
+
 ## A common bug
 
 ```js
@@ -216,6 +229,7 @@ npx winproof              # scan the current folder
 npx winproof src scripts  # scan some folders or files
 npx winproof --fix        # rewrite what can be fixed safely
 npx winproof --since main # only the lines changed on this branch
+npx winproof --users-only # leave out your own scripts and settings
 npx winproof --tests      # include tests, fixtures and benchmarks
 npx winproof --json       # machine-readable output
 npx winproof run npm test # watch a command while it runs

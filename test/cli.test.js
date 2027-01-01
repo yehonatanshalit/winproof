@@ -80,6 +80,48 @@ describe("winproof CLI", () => {
     assert.equal(run([path.join("test", "home.test.mjs")], dir).status, 1);
   });
 
+  it("--users-only leaves out your own scripts and settings, also with --fix", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
+    temps.push(dir);
+    const home = "export const home = process.env.HOME;\n";
+    mkdirSync(path.join(dir, "scripts"));
+    mkdirSync(path.join(dir, "examples"));
+    writeFileSync(path.join(dir, "scripts", "release.mjs"), home);
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ scripts: { clean: "rm -rf dist" } }));
+    writeFileSync(path.join(dir, "examples", "package.json"), JSON.stringify({ scripts: { postinstall: "rm -rf x" } }));
+    assert.match(run([], dir).stdout, /Your own scripts and settings \(3\)/);
+
+    const clean = run(["--users-only"], dir);
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+    assert.match(clean.stdout, /No Windows problems found/);
+    assert.match(clean.stdout, /3 more in your own scripts and settings: show without --users-only/);
+
+    writeFileSync(path.join(dir, "cli.mjs"), home);
+    writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({ scripts: { clean: "rm -rf dist", postinstall: "rm -rf y" } }),
+    );
+    const r = run(["--users-only", "--json"], dir);
+    assert.equal(r.status, 1, r.stderr);
+    assert.deepEqual(
+      JSON.parse(r.stdout)
+        .map((f) => f.file)
+        .sort(),
+      ["cli.mjs", "package.json"],
+    );
+
+    // The name of the folder around the project does not count.
+    const elsewhere = path.join(dir, "tools", "app");
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(path.join(elsewhere, "cli.mjs"), home);
+    assert.equal(run(["--users-only", path.join("..", "tools", "app")], path.join(dir, "scripts")).status, 1);
+    rmSync(path.join(dir, "tools"), { recursive: true });
+
+    assert.match(run(["--users-only", "--fix"], dir).stdout, /Fixed 1 file\./);
+    assert.doesNotMatch(readFileSync(path.join(dir, "cli.mjs"), "utf8"), /process\.env\.HOME/);
+    assert.equal(readFileSync(path.join(dir, "scripts", "release.mjs"), "utf8"), home);
+  });
+
   it("reports each script in package.json with its own problem", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "winproof-"));
     temps.push(dir);

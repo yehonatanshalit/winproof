@@ -15,6 +15,8 @@ in package.json. In a git repository, files that git ignores are skipped.
 Options:
   --fix           Rewrite the problems that have a safe automatic fix
   --since <ref>   Only report lines changed since the branch left <ref>
+  --users-only    Leave out your own scripts and settings: only what people who use the
+                  project run is reported, and decides the exit code
   --tests         Also show problems in tests, fixtures and benchmarks
   --json          Print the results as JSON
   -h, --help      Show this help
@@ -46,6 +48,7 @@ async function main() {
       fix: { type: "boolean", default: false },
       since: { type: "string" },
       tests: { type: "boolean", default: false },
+      "users-only": { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
       version: { type: "boolean", short: "v", default: false },
@@ -63,7 +66,10 @@ async function main() {
   if (positionals[0] === "hook" && positionals.length === 1) return hook();
 
   const { scan } = await import("../src/scan.js");
-  const result = await scan(positionals.length > 0 ? positionals : ["."], values);
+  const result = await scan(positionals.length > 0 ? positionals : ["."], {
+    ...values,
+    usersOnly: values["users-only"],
+  });
   if (values.json) {
     const out = result.findings.map(({ path: _, ...finding }) => finding);
     process.stdout.write(`${JSON.stringify(out, null, 2)}\n`);
@@ -111,7 +117,7 @@ async function hook() {
   }
 }
 
-function report({ findings, hidden, scanned, unparsed, fixed }) {
+function report({ findings, hidden, own, scanned, unparsed, fixed }) {
   const out = process.stdout;
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   // The names in git are checked in a repository of any language, so there can be findings without any code.
@@ -155,6 +161,7 @@ function report({ findings, hidden, scanned, unparsed, fixed }) {
     out.write(`${count(findings.length, "problem")} in ${count(new Set(findings.map((f) => f.file)).size, "file")}`);
     out.write(fixable > 0 ? `, ${fixable} fixable with --fix.\n` : ".\n");
   }
+  if (own > 0) out.write(`${own} more in your own scripts and settings: show without --users-only.\n`);
   if (hidden > 0) out.write(`${hidden} more in tests, fixtures or benchmarks: show with --tests.\n`);
   if (unparsed > 0) out.write(`Skipped ${count(unparsed, "file")} that could not be parsed.\n`);
 }
