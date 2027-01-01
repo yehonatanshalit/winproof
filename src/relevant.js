@@ -68,7 +68,17 @@ export const canReport = {
   ),
   "no-folder-prefix-check": all(PATH_MODULE, /![^\n]*\bstartsWith\b|!\s*\w[^;]{0,200}\bstartsWith\b/),
   "no-native-path-in-glob": all(/["'`](?:glob|fast-glob|globby|tinyglobby)["'`]/, NATIVE_PATH),
-  "no-native-path-in-code": all(NATIVE_PATH, /\b(?:from|import|require(?:\.resolve)?)\s*\(?\s*\\?["'`]\$\{/),
+  "no-native-path-in-code": any(
+    all(NATIVE_PATH, /\b(?:from|import|require(?:\.resolve)?)\s*\(?\s*\\?["'`]\$\{/),
+    // A value between quotes, in a text that is a line of code or is used as code.
+    all(
+      /(?:["']|\\`)[^"'`\n]*\$\{|["'`]{2}\s*\+/,
+      any(
+        all(NATIVE_PATH, /["'`;\n]\s*(?:export\s+)?(?:const|let|var|import|default|(?:module\.)?exports)\b/),
+        /\b(?:writeFile|outputFile)(?:Sync)?\b|\beval\s*\(|\bFunction\s*\(|["'](?:-e|--eval|-p|--print|-pe)["']/,
+      ),
+    ),
+  ),
   "no-slash-as-absolute-path": all(PATH_MODULE, /["'`]\/["'`]/, /\bjoin\b/, /\bstartsWith\b|\[\s*0\s*\]|\bcharAt\b/),
   "no-colon-in-path-list": all(/\b(?:NODE_)?PATH\b/, /\benv\b/i, /["'`]:["'`]|\}:|:\$\{|:["'`]/),
   "no-symlink-without-fallback": all(FS_MODULE, /\bsymlink(?:Sync)?\b/),
