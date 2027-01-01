@@ -7,6 +7,7 @@ import symlink from "../src/rules/no-symlink-without-fallback.js";
 import { cjs, esm } from "./helpers.js";
 
 const path = 'import path from "node:path";\n';
+const fs = 'import fs from "node:fs";\n';
 
 esm.run("no-native-path-in-glob", glob, {
   valid: [
@@ -71,6 +72,31 @@ esm.run("no-native-path-in-code", code, {
     path + 'const file = path.resolve("a.js"); console.log(`Loaded the config from "${file}"`);',
     path + 'const file = path.resolve("a.js"); console.log(`x was imported from "${file}"`);',
     'export const f = (name) => `import x from "${name}";`;',
+    path + "const file = path.resolve('a.js'); export default `const file = ${JSON.stringify(file)};`;",
+    // replaceAll() gives a path with '/'.
+    "export default `const cwd = '${process.cwd().replaceAll('\\\\', '/')}';`;",
+    // Not code.
+    "console.log(`const x = '${process.cwd()}';`);",
+    "throw new Error(`Could not find '${process.cwd()}'`);",
+    fs + "fs.writeFileSync('notes.md', `const cwd = '${process.cwd()}';`);",
+    "export default `Searched in '${process.cwd()}' and '${__dirname}'`;",
+    "export default `#!/bin/bash\nROOT='${process.cwd()}'\nnode -e \"\nconst x = 1;\"`;",
+    // Not in a string of the generated code.
+    "export default `// it's in ${process.cwd()}\nconst x = 'a';`;",
+    "export default `const x = 'a'; // from ${process.cwd()}`;",
+    "export default 'const x = String.raw`' + process.cwd() + '`;';",
+    // Somebody else's tag can escape the values.
+    "export default js`const cwd = '${process.cwd()}';`;",
+    "export const f = () => { if (process.platform !== 'win32') return `const cwd = '${process.cwd()}';`; };",
+    // The name of a parameter is not enough when nothing shows that the text is run or written as code...
+    "export const f = (configDir) => `const dir = '${configDir}';`;",
+    // ...or when it is part of a URL, or every caller makes it safe.
+    fs + "export const f = (publicPath) => fs.writeFileSync('a.js', `const dir = '${publicPath}';`);",
+    fs + "export const f = (name) => fs.writeFileSync('a.js', `const name = '${name}';`);",
+    fs +
+      "function f(configDir) { fs.writeFileSync('a.js', `const dir = '${configDir}';`); } f(toPosix(process.argv[2])); f('src');",
+    fs +
+      "export function f(configDir) { configDir = configDir.split('\\\\').join('/'); fs.writeFileSync('a.js', `const dir = '${configDir}';`); }",
   ],
   invalid: [
     {
@@ -82,6 +108,20 @@ esm.run("no-native-path-in-code", code, {
       errors: [{ messageId: "code" }],
     },
     { code: 'export default `module.exports = require("${process.cwd()}/a.js");`;', errors: [{ messageId: "code" }] },
+    ...[
+      "export default `const cwd = '${process.cwd()}';`;",
+      "export default `import path from 'path';\nconst cwd = \\`${process.cwd()}/src\\`;`;",
+      'export default "module.exports = { root: \'" + process.cwd() + "\' };";',
+      "export default String.raw`const cwd = '${process.cwd()}';`;",
+      "export default `#!/usr/bin/env node\nconst cwd = '${process.cwd()}';`;",
+      "new Function(`return load('${process.cwd()}')`);",
+      'import { spawn } from "node:child_process"; spawn(process.execPath, ["-e", `run("${process.cwd()}")`]);',
+      fs + "fs.writeFileSync('a.js', `run('${process.cwd()}')`);",
+      // What react-email did: the folder comes from the command line.
+      fs +
+        path +
+        "const write = async (emailsDirRelativePath, out) => { const config = `\nconst dir = path.normalize('${emailsDirRelativePath}');\nexport default {}`; await fs.promises.writeFile(path.resolve(out, './next.config.mjs'), config, 'utf8'); }; export const build = ({ dir }) => write(dir, 'out');",
+    ].map((source) => ({ code: source, errors: [{ messageId: "string" }] })),
   ],
 });
 

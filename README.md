@@ -206,7 +206,7 @@ Some holes are only there on Windows, and they get past tests and reviews on oth
 | [no-native-path-in-glob](docs/rules/no-native-path-in-glob.md)                  | `glob(path.join(dir, "**/*.js"))` finds nothing, without an error                                | Reported                |
 | [no-slash-as-absolute-path](docs/rules/no-slash-as-absolute-path.md)            | `file.startsWith("/") ? file : path.join(dir, file)`                                             | Automatic               |
 | [no-colon-in-path-list](docs/rules/no-colon-in-path-list.md)                    | `` `${bin}:${process.env.PATH}` ``                                                               | Automatic               |
-| [no-native-path-in-code](docs/rules/no-native-path-in-code.md)                  | `` `import x from "${path.resolve("x.js")}"` ``                                                  | Reported                |
+| [no-native-path-in-code](docs/rules/no-native-path-in-code.md)                  | `` `const dir = "${process.cwd()}";` ``                                                          | Reported                |
 | [no-symlink-without-fallback](docs/rules/no-symlink-without-fallback.md)        | `fs.symlinkSync(a, b)` needs administrator rights                                                | Reported                |
 | [no-posix-process-api](docs/rules/no-posix-process-api.md)                      | `process.getuid()`                                                                               | Automatic               |
 | [portable-file-names](docs/rules/portable-file-names.md)                        | `aux.ts`, `a:b.txt`, `README.md` next to `Readme.md` in git                                      | Reported                |

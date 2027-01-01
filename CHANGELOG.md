@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.3
+
+- `no-native-path-in-code` checks every string in generated code, not only imports: ``writeFileSync("config.mjs",
+`const dir = '${process.cwd()}';`)`` gives `'C:\new\app'` on Windows, where `\n` is a line break. It also finds a parameter
+  such as `outputDir` when the text is written to a source file or run.
+
 ## 0.4.2
 
 - New option `--users-only`: leaves out your own scripts and settings, so that only problems in what the people who use your
