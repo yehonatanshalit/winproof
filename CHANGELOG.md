@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.4
+
+- The Claude Code plugin ran winproof 0.3.1. It now runs the version it is released with, so the new rules and the fewer false
+  alarms since then also reach Claude.
+- README: a shorter start, and [how the 200 projects were checked](bench/200-projects.md).
+
 ## 0.4.3
 
 - `no-native-path-in-code` checks every string in generated code, not only imports: ``writeFileSync("config.mjs",
